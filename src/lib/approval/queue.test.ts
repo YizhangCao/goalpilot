@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { approve, createSuggestion, execute, InvalidTransitionError, overlapsBusy, reject } from "./queue";
+import {
+  approve,
+  createSuggestion,
+  execute,
+  InvalidTransitionError,
+  markConflict,
+  overlapsBusy,
+  reject,
+} from "./queue";
 
 const user = { actorId: "user-1", at: new Date("2026-11-21T09:00:00Z") };
 const later = { actorId: "server", at: new Date("2026-11-21T09:05:00Z") };
@@ -140,6 +148,27 @@ describe("approval queue", () => {
 
     it("an empty busy list returns false", () => {
       expect(overlapsBusy(slot, [])).toBe(false);
+    });
+  });
+
+  describe("only a pending suggestion can be marked as conflicting", () => {
+    it("marking a pending item gives status conflict", () => {
+      expect(markConflict(newSuggestion(), later).status).toBe("conflict");
+    });
+
+    it.each([
+      ["approved", () => approve(newSuggestion(), user)],
+      ["rejected", () => reject(newSuggestion(), user)],
+      ["executed", () => execute(approve(newSuggestion(), user), later)],
+    ])("an item that is already %s cannot be marked as conflicting", (_status, make) => {
+      expect(() => markConflict(make(), later)).toThrow(InvalidTransitionError);
+    });
+
+    it("does not modify the original item", () => {
+      const item = newSuggestion();
+      markConflict(item, later);
+
+      expect(item.status).toBe("pending");
     });
   });
 });
