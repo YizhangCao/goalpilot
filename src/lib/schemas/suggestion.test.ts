@@ -71,4 +71,16 @@ describe("agentSuggestionSchema", () => {
   it.each(["", "   ", "x".repeat(281)])("rejects a blank or too-long reason (%j)", (reason) => {
     expect(agentSuggestionSchema.safeParse({ ...valid, reason }).success).toBe(false);
   });
+
+  it("drops unknown fields such as status, ownerId and calendarEventId", () => {
+    const suggestion = agentSuggestionSchema.parse({
+      ...valid,
+      status: "approved",
+      ownerId: "someone-else",
+      calendarEventId: "evt_123",
+    });
+    expect(suggestion).not.toHaveProperty("status");
+    expect(suggestion).not.toHaveProperty("ownerId");
+    expect(suggestion).not.toHaveProperty("calendarEventId");
+  });
 });
