@@ -123,6 +123,21 @@ describe("approval queue", () => {
       expect(() => approve(item, later)).toThrow(InvalidTransitionError);
       expect(item.transitions).toHaveLength(1);
     });
+
+    it("marking a conflict records the actor and the time", () => {
+      expect(markConflict(newSuggestion(), later).transitions).toEqual([
+        { from: "pending", to: "conflict", actorId: "server", at: new Date("2026-11-21T09:05:00Z") },
+      ]);
+    });
+
+    it("a refused conflict transition records nothing", () => {
+      const item = approve(newSuggestion(), user);
+
+      expect(() => markConflict(item, later)).toThrow(InvalidTransitionError);
+      expect(item.transitions).toEqual([
+        { from: "pending", to: "approved", actorId: "user-1", at: new Date("2026-11-21T09:00:00Z") },
+      ]);
+    });
   });
 
   describe("a suggestion's slot overlaps a busy interval when the two time ranges intersect", () => {
