@@ -45,4 +45,17 @@ describe("agentSuggestionSchema", () => {
       expect(agentSuggestionSchema.safeParse({ ...valid, [field]: value }).success, value).toBe(false);
     }
   });
+
+  it.each([
+    ["equal to", "2026-12-02T09:00:00-05:00"],
+    ["before", "2026-12-02T08:00:00-05:00"],
+  ])("rejects a block whose end is %s its start", (_label, end) => {
+    expect(agentSuggestionSchema.safeParse({ ...valid, end }).success).toBe(false);
+  });
+
+  it("compares start and end as instants across offsets", () => {
+    // 09:00-05:00 is 14:00Z, so an end of 13:00Z is before the start.
+    expect(agentSuggestionSchema.safeParse({ ...valid, end: "2026-12-02T13:00:00Z" }).success).toBe(false);
+    expect(agentSuggestionSchema.safeParse({ ...valid, end: "2026-12-02T15:00:00Z" }).success).toBe(true);
+  });
 });
