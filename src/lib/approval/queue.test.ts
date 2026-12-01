@@ -171,4 +171,15 @@ describe("approval queue", () => {
       expect(item.status).toBe("pending");
     });
   });
+
+  describe("a conflicting suggestion can't change again", () => {
+    it("a conflict item cannot be approved, rejected, executed or marked again", () => {
+      const item = markConflict(newSuggestion(), later);
+
+      expect(() => approve(item, user)).toThrow(InvalidTransitionError);
+      expect(() => reject(item, user)).toThrow(InvalidTransitionError);
+      expect(() => execute(item, later)).toThrow(InvalidTransitionError);
+      expect(() => markConflict(item, later)).toThrow(InvalidTransitionError);
+    });
+  });
 });
