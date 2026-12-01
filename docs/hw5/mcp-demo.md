@@ -26,19 +26,19 @@ Create, edit progress/status/title, delete with confirm, and persistence across 
 
 `progress` in `src/lib/schemas/goal.ts` is `z.number().int().min(0).max(100)` with no custom messages, so users see "Too big: expected number to be <=100" and "Invalid input: expected int, received number". The title field already has a friendly message ("Title is required"). The issue lists acceptance criteria for "Progress must be between 0 and 100" and "Progress must be a whole number", with schema tests written first.
 
-### A11y 1: focus is lost after Edit, Save, Cancel and Delete (WCAG 2.4.3 Focus Order)
+### A11y 1: focus is lost after Edit, Save, Cancel and Delete (WCAG 2.4.3 Focus Order) → [issue #11](https://github.com/YizhangCao/goalpilot/issues/11)
 
 `GoalItem` swaps the view for the form (and back) by unmounting the focused button, and nothing moves focus afterwards. In each case `document.activeElement` was `<body>`. Chromium's sequential focus starting point hides the problem for sighted keyboard users, but screen readers announce nothing, and the next Tab position may differ in other browsers. Suggested fix: when the form opens, focus its Title field (or the form heading). After Save or Cancel, focus the goal's **Edit** button. After Delete, focus the next goal or the list heading.
 
-### A11y 2: validation errors aren't announced, and focus isn't moved to them (WCAG 4.1.3 Status Messages, 3.3.1 Error Identification)
+### A11y 2: validation errors aren't announced, and focus isn't moved to them (WCAG 4.1.3 Status Messages, 3.3.1 Error Identification) → [issue #12](https://github.com/YizhangCao/goalpilot/issues/12)
 
 The field messages are plain `<p>` elements linked with `aria-describedby`, which is correct for when the user returns to the field. But they aren't in a live region, and the form doesn't move focus to the first invalid field. During the request the submit button is `disabled`, so focus ends up on `<body>`. A screen reader user hears nothing after pressing **Add goal**. Suggested fix: on a 400 response, focus the first field with `aria-invalid="true"`.
 
-### A11y 3 (minor): repeated "Edit" / "Delete" button names (WCAG 2.4.6 Headings and Labels)
+### A11y 3 (minor): repeated "Edit" / "Delete" button names (WCAG 2.4.6 Headings and Labels) → [issue #13](https://github.com/YizhangCao/goalpilot/issues/13)
 
 With several goals, a screen reader's list of buttons shows "Edit, Delete, Edit, Delete" with no way to tell them apart. Suggested fix: add visually hidden text, for example "Edit *Finish HW5 Playwright MCP demo*". The progress bar already includes the goal's title in its name.
 
-A11y 1–3 are recorded here and have not been filed as issues yet.
+A11y 1–3 are filed as [#11](https://github.com/YizhangCao/goalpilot/issues/11), [#12](https://github.com/YizhangCao/goalpilot/issues/12) and [#13](https://github.com/YizhangCao/goalpilot/issues/13), labeled `accessibility`, each with acceptance criteria.
 
 ### Not bugs
 
