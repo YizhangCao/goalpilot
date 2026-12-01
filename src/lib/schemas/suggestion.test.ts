@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentSuggestionSchema } from "./suggestion";
+import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "./suggestion";
 
 const goalId = "cjld2cjxh0000qzrmn831i7rn";
 
@@ -82,5 +82,26 @@ describe("agentSuggestionSchema", () => {
     expect(suggestion).not.toHaveProperty("status");
     expect(suggestion).not.toHaveProperty("ownerId");
     expect(suggestion).not.toHaveProperty("calendarEventId");
+  });
+});
+
+describe("checkSuggestionAgainstGoals", () => {
+  const suggestion = agentSuggestionSchema.parse(valid);
+  const ownGoals = [
+    { id: goalId, targetDate: new Date("2026-12-15T00:00:00.000Z") },
+    { id: "ckx8z0b1c0001abcd1234efgh", targetDate: new Date("2026-12-20T00:00:00.000Z") },
+  ];
+
+  it("accepts a suggestion for one of the user's own goals", () => {
+    expect(checkSuggestionAgainstGoals(suggestion, ownGoals)).toEqual({ success: true, data: suggestion });
+  });
+
+  it("rejects a goalId that isn't one of the user's goals", () => {
+    const otherUsersGoalId = "clz9q1w2e0000mnbv5678poiu";
+    expect(checkSuggestionAgainstGoals({ ...suggestion, goalId: otherUsersGoalId }, ownGoals)).toEqual({
+      success: false,
+      error: "unknown_goal",
+    });
+    expect(checkSuggestionAgainstGoals(suggestion, [])).toEqual({ success: false, error: "unknown_goal" });
   });
 });
