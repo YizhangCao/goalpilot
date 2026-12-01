@@ -12,7 +12,7 @@ export const agentSuggestionSchema = z
     goalId: z.cuid(),
     start: dateTime,
     end: dateTime,
-    reason: z.string(),
+    reason: z.string().trim().min(1, "Reason is required").max(280),
   })
   .refine((value) => value.start < value.end, { message: "start must be before end", path: ["end"] });
 
