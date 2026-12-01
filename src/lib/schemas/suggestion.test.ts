@@ -22,4 +22,27 @@ describe("agentSuggestionSchema", () => {
     expect(suggestion.start).toBeInstanceOf(Date);
     expect(suggestion.end).toBeInstanceOf(Date);
   });
+
+  const fields = ["goalId", "start", "end", "reason"] as const;
+
+  it.each(fields)("rejects a suggestion with no %s", (field) => {
+    const input: Record<string, unknown> = { ...valid };
+    delete input[field];
+    expect(agentSuggestionSchema.safeParse(input).success).toBe(false);
+  });
+
+  it.each(fields)("rejects null or a number as %s", (field) => {
+    expect(agentSuggestionSchema.safeParse({ ...valid, [field]: null }).success).toBe(false);
+    expect(agentSuggestionSchema.safeParse({ ...valid, [field]: 42 }).success).toBe(false);
+  });
+
+  it.each(["not-a-cuid", "", "123"])("rejects a goalId that is not a cuid (%j)", (badId) => {
+    expect(agentSuggestionSchema.safeParse({ ...valid, goalId: badId }).success).toBe(false);
+  });
+
+  it.each(["start", "end"] as const)("rejects an invalid or offset-less datetime as %s", (field) => {
+    for (const value of ["not a date", "2026-13-40T09:00:00Z", "2026-12-02", "2026-12-02T09:00:00"]) {
+      expect(agentSuggestionSchema.safeParse({ ...valid, [field]: value }).success, value).toBe(false);
+    }
+  });
 });
