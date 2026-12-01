@@ -25,7 +25,7 @@ export interface OwnGoal {
   targetDate: Date;
 }
 
-export type SuggestionCheckError = "unknown_goal";
+export type SuggestionCheckError = "unknown_goal" | "after_target_date";
 
 export type SuggestionCheckResult =
   | { success: true; data: AgentSuggestion }
@@ -41,5 +41,7 @@ export function checkSuggestionAgainstGoals(
 ): SuggestionCheckResult {
   const goal = goals.find((candidate) => candidate.id === suggestion.goalId);
   if (!goal) return { success: false, error: "unknown_goal" };
+  // A block may end exactly at the target date, but not after it.
+  if (suggestion.end > goal.targetDate) return { success: false, error: "after_target_date" };
   return { success: true, data: suggestion };
 }
