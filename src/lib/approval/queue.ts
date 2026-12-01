@@ -1,4 +1,4 @@
-export type SuggestionStatus = "pending" | "approved" | "rejected" | "executed";
+export type SuggestionStatus = "pending" | "approved" | "rejected" | "executed" | "conflict";
 
 export interface NewSuggestion {
   goalId: string;
@@ -24,6 +24,16 @@ export interface Suggestion extends NewSuggestion {
   transitions: readonly Transition[];
 }
 
+export interface TimeRange {
+  start: Date;
+  end: Date;
+}
+
+/** True if the slot intersects any busy interval. Ranges that only touch at an edge don't overlap. */
+export function overlapsBusy(slot: TimeRange, busy: readonly TimeRange[]): boolean {
+  return busy.some((block) => block.start < slot.end && block.end > slot.start);
+}
+
 export class InvalidTransitionError extends Error {
   constructor(from: SuggestionStatus, to: SuggestionStatus) {
     super(`Cannot move a suggestion from ${from} to ${to}`);
@@ -36,10 +46,11 @@ export function createSuggestion(input: NewSuggestion): Suggestion {
 }
 
 const ALLOWED_TRANSITIONS: Record<SuggestionStatus, readonly SuggestionStatus[]> = {
-  pending: ["approved", "rejected"],
+  pending: ["approved", "rejected", "conflict"],
   approved: ["executed"],
   rejected: [],
   executed: [],
+  conflict: [],
 };
 
 function transition(item: Suggestion, to: SuggestionStatus, context: TransitionContext): Suggestion {
@@ -60,4 +71,9 @@ export function reject(item: Suggestion, context: TransitionContext): Suggestion
 
 export function execute(item: Suggestion, context: TransitionContext): Suggestion {
   return transition(item, "executed", context);
+}
+
+/** Flags a pending suggestion whose slot is no longer free. Final: the agent proposes a new slot instead. */
+export function markConflict(item: Suggestion, context: TransitionContext): Suggestion {
+  return transition(item, "conflict", context);
 }

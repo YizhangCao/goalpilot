@@ -23,18 +23,17 @@ Writes happen only in the approval flow:
 3. The suggestion is marked `approved`. V1 stops here and nothing is written to Google. V2: the server then creates the calendar event with the user's token, stores the event ID on the suggestion, and marks it `executed`.
 4. Every step is written to the audit log.
 
-Rejecting marks the suggestion `rejected`. Suggestion status only moves forward, as implemented in `src/lib/approval/queue.ts`:
+Rejecting marks the suggestion `rejected`. If the calendar has changed so that a pending suggestion's slot overlaps a busy interval (`overlapsBusy`, where ranges that only touch at an edge don't overlap), the suggestion is marked `conflict` before the user can approve it (US-3). The caller fetches the calendar and passes the busy intervals in. Suggestion status only moves forward, as implemented in `src/lib/approval/queue.ts`:
 
 ```
 pending → approved → executed
         ↘ rejected
+        ↘ conflict
 ```
 
-- Only a `pending` item can be approved or rejected, and only an `approved` item can be executed.
-- `rejected` and `executed` are final; any other move throws `InvalidTransitionError`.
+- Only a `pending` item can be approved, rejected or marked as conflicting, and only an `approved` item can be executed.
+- `rejected`, `executed` and `conflict` are final; any other move throws `InvalidTransitionError`. A conflicting suggestion is never reopened; the agent proposes a new suggestion for a free slot instead.
 - Every transition takes the actor's ID and the time (passed in by the caller) and appends `{ from, to, actorId, at }` to the suggestion's `transitions` history, which feeds the audit log.
-
-Future work: a `conflict` status for when the calendar has changed and the slot is no longer free (US-3). The queue does not model it yet.
 
 Because the agent's tool set physically lacks write tools, a manipulated model can at worst create bad pending suggestions, which the user sees and rejects.
 
@@ -59,7 +58,7 @@ A `CoachLink` (user, coach, status `invited | active | revoked`) gates coach acc
 
 - `User`, `Account`, `Session`: Auth.js Prisma adapter tables. Google refresh tokens are stored on `Account`.
 - `Goal`: owner, title, description, targetDate, progress, status, timestamps.
-- `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed`), transitions (actor and time of each status change), calendarEventId (V2).
+- `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`), transitions (actor and time of each status change), calendarEventId (V2).
 - `AuditEvent`: owner, type, summary (JSON), createdAt.
 - V2: `DailyBrief` (owner, date, content), `CoachLink`, `Comment` (goal, author, body).
 
