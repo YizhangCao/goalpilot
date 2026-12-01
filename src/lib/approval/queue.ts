@@ -1,4 +1,4 @@
-export type SuggestionStatus = "pending" | "approved" | "rejected" | "executed";
+export type SuggestionStatus = "pending" | "approved" | "rejected" | "executed" | "conflict";
 
 export interface NewSuggestion {
   goalId: string;
@@ -46,10 +46,11 @@ export function createSuggestion(input: NewSuggestion): Suggestion {
 }
 
 const ALLOWED_TRANSITIONS: Record<SuggestionStatus, readonly SuggestionStatus[]> = {
-  pending: ["approved", "rejected"],
+  pending: ["approved", "rejected", "conflict"],
   approved: ["executed"],
   rejected: [],
   executed: [],
+  conflict: [],
 };
 
 function transition(item: Suggestion, to: SuggestionStatus, context: TransitionContext): Suggestion {
@@ -70,4 +71,9 @@ export function reject(item: Suggestion, context: TransitionContext): Suggestion
 
 export function execute(item: Suggestion, context: TransitionContext): Suggestion {
   return transition(item, "executed", context);
+}
+
+/** Flags a pending suggestion whose slot is no longer free. Final: the agent proposes a new slot instead. */
+export function markConflict(item: Suggestion, context: TransitionContext): Suggestion {
+  return transition(item, "conflict", context);
 }
