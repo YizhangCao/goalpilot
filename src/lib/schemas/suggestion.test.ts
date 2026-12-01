@@ -58,4 +58,17 @@ describe("agentSuggestionSchema", () => {
     expect(agentSuggestionSchema.safeParse({ ...valid, end: "2026-12-02T13:00:00Z" }).success).toBe(false);
     expect(agentSuggestionSchema.safeParse({ ...valid, end: "2026-12-02T15:00:00Z" }).success).toBe(true);
   });
+
+  it("trims the reason", () => {
+    expect(agentSuggestionSchema.parse({ ...valid, reason: "  Free morning  " }).reason).toBe("Free morning");
+  });
+
+  it("accepts a reason of 1 to 280 characters after trimming", () => {
+    expect(agentSuggestionSchema.parse({ ...valid, reason: "x" }).reason).toBe("x");
+    expect(agentSuggestionSchema.parse({ ...valid, reason: ` ${"x".repeat(280)} ` }).reason).toHaveLength(280);
+  });
+
+  it.each(["", "   ", "x".repeat(281)])("rejects a blank or too-long reason (%j)", (reason) => {
+    expect(agentSuggestionSchema.safeParse({ ...valid, reason }).success).toBe(false);
+  });
 });
