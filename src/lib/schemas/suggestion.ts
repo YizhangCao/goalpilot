@@ -1,13 +1,14 @@
 import { z } from "zod";
 
-const dateTime = z.string().transform((value) => new Date(value));
+// ISO datetime with a UTC offset ("Z" or "+hh:mm"); date-only and offset-less values are rejected.
+const dateTime = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 
 /**
  * A time-block suggestion as produced by the agent. Model output is untrusted:
  * it is parsed into exactly these fields before anything is saved.
  */
 export const agentSuggestionSchema = z.object({
-  goalId: z.string(),
+  goalId: z.cuid(),
   start: dateTime,
   end: dateTime,
   reason: z.string(),
