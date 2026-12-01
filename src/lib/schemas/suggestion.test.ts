@@ -104,4 +104,14 @@ describe("checkSuggestionAgainstGoals", () => {
     });
     expect(checkSuggestionAgainstGoals(suggestion, [])).toEqual({ success: false, error: "unknown_goal" });
   });
+
+  it("rejects a suggestion that ends after the goal's target date", () => {
+    const goals = [{ id: goalId, targetDate: new Date("2026-12-02T15:00:00.000Z") }];
+    expect(checkSuggestionAgainstGoals(suggestion, goals)).toEqual({ success: false, error: "after_target_date" });
+  });
+
+  it("accepts a suggestion that ends exactly at the goal's target date", () => {
+    const goals = [{ id: goalId, targetDate: new Date("2026-12-02T16:00:00.000Z") }];
+    expect(checkSuggestionAgainstGoals(suggestion, goals)).toEqual({ success: true, data: suggestion });
+  });
 });
