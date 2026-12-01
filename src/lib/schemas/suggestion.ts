@@ -7,12 +7,14 @@ const dateTime = z.iso.datetime({ offset: true }).transform((value) => new Date(
  * A time-block suggestion as produced by the agent. Model output is untrusted:
  * it is parsed into exactly these fields before anything is saved.
  */
-export const agentSuggestionSchema = z.object({
-  goalId: z.cuid(),
-  start: dateTime,
-  end: dateTime,
-  reason: z.string(),
-});
+export const agentSuggestionSchema = z
+  .object({
+    goalId: z.cuid(),
+    start: dateTime,
+    end: dateTime,
+    reason: z.string(),
+  })
+  .refine((value) => value.start < value.end, { message: "start must be before end", path: ["end"] });
 
 export type AgentSuggestionInput = z.input<typeof agentSuggestionSchema>;
 export type AgentSuggestion = z.output<typeof agentSuggestionSchema>;
