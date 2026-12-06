@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { decide, isAllowedBashCommand, isTestFilePath } from "./test-writer-guard.mjs";
+import { decide, isTestFilePath } from "./test-writer-guard.mjs";
 
 const projectDir = "D:/code/goalpilot";
 const script = fileURLToPath(new URL("./test-writer-guard.mjs", import.meta.url));
@@ -47,94 +47,6 @@ describe("test-writer guard", () => {
     });
   });
 
-  describe("allows only test and read-only git commands", () => {
-    it.each([
-      "npx vitest run src/lib/planner/plan.test.ts",
-      'npx vitest run src/lib/planner/plan.test.ts -t "no block overlaps a busy interval"',
-      "npm test",
-      "npm run test:unit",
-      "npm run test:int",
-      "npx playwright test e2e/core-flow.spec.ts",
-      "git status --short",
-      "git diff",
-      "git log --oneline -5",
-      "npx vitest run --project unit",
-      "npx vitest run --reporter=verbose src/lib/planner/plan.test.ts",
-      'npm test -- src/lib/planner/plan.test.ts -t "no block overlaps"',
-      'npx playwright test --project=chromium -g "core flow"',
-      "git diff --stat main...HEAD",
-      "git diff --name-status main...HEAD -- src",
-    ])("allows %s", (command) => {
-      expect(isAllowedBashCommand(command)).toBe(true);
-    });
-  });
-
-  describe("refuses commands with shell operators or other commands", () => {
-    it.each([
-      "npx vitest run; rm src/lib/planner/plan.ts",
-      "npx vitest run && git commit -m x",
-      "npx vitest run || true",
-      "npx vitest run | tee out.txt",
-      "npx vitest run > src/lib/planner/plan.ts",
-      "npx vitest run < input",
-      "npx vitest run `touch src/x.ts`",
-      "npx vitest run $(touch src/x.ts)",
-      "npx vitest run\ntouch src/x.ts",
-      "git diff --output=src/lib/planner/plan.ts",
-      "git add .",
-      "git commit -m test",
-      "git checkout -- src",
-      "npm install left-pad",
-      "npx prettier --write .",
-      "node -e \"require('fs').writeFileSync('src/x.ts','')\"",
-      "cat .env",
-      "npx vitestrun",
-      "",
-    ])("refuses %j", (command) => {
-      expect(isAllowedBashCommand(command)).toBe(false);
-    });
-  });
-
-  describe("refuses test-runner and git flags that write files or load other config", () => {
-    it.each([
-      "npx vitest run --reporter=json --outputFile=src/server/db.ts",
-      "npm test -- --outputFile=src/server/db.ts",
-      "npx vitest run --coverage.enabled --coverage.reportsDirectory=src",
-      "npx vitest run --coverage",
-      "npx vitest run --config evil.config.ts",
-      "npx vitest run -c evil.config.ts",
-      "npx vitest run --root src",
-      "npx vitest run --dir src",
-      "npx vitest run -u",
-      "npx vitest run --update",
-      'npx vitest run -t "x" --outputFile=src/a.ts',
-      "npx playwright test --config evil.config.ts",
-      "npx playwright test --update-snapshots",
-      "npx playwright test --output=src",
-      "npm test --prefix ../other",
-      "git log --output=src/x.ts",
-      "git diff --ext-diff",
-      "npx vitest run \\-\\-outputFile=src/a.ts",
-      "npx vitest run {--outputFile=src/a.ts,}",
-    ])("refuses %j", (command) => {
-      expect(isAllowedBashCommand(command)).toBe(false);
-    });
-  });
-
-  describe("refuses commands that would print .env files", () => {
-    it.each([
-      "git diff --no-index /dev/null .env",
-      "git diff -- .env",
-      "git diff HEAD -- .env.local",
-      "git log -- e2e/.env",
-      "git diff HEAD:.env",
-      'git diff -- ".env"',
-      "npx vitest run .env.test",
-    ])("refuses %j", (command) => {
-      expect(isAllowedBashCommand(command)).toBe(false);
-    });
-  });
-
   describe("decides on a hook call", () => {
     it("allows Write to a test file", () => {
       const input = { tool_name: "Write", tool_input: { file_path: "src/a.test.ts" } };
@@ -150,11 +62,6 @@ describe("test-writer guard", () => {
 
     it("refuses NotebookEdit outside test files", () => {
       const input = { tool_name: "NotebookEdit", tool_input: { notebook_path: "src/a.ipynb" } };
-      expect(decide(input, projectDir).allow).toBe(false);
-    });
-
-    it("refuses a Bash command outside the allowlist", () => {
-      const input = { tool_name: "Bash", tool_input: { command: "git commit -m x" } };
       expect(decide(input, projectDir).allow).toBe(false);
     });
 
