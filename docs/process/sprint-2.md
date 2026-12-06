@@ -1,0 +1,91 @@
+# Sprint 2: Dec 5 – Dec 12, 2026
+
+P3 is due Dec 15. Dec 13–14 are kept free for the final demo, docs and fixes.
+
+## Goal
+
+A working V1 that needs no paid services: a user picks the demo calendar or imports an `.ics` file, the deterministic planner proposes time blocks, the user approves or rejects them in the queue, and every read, suggestion and decision appears in the audit log. All of this runs on a production Vercel deploy, behind a full CI pipeline (lint, format, types, tests, E2E, audit, Gitleaks, CodeQL), with Claude Code hooks, sub-agents and a `/review-pr` skill in daily use.
+
+## Constraints
+
+- **No paid tokens or API keys.** The app never calls a model at runtime. AI PR review runs locally in Claude Code (`/review-pr`), not in CI. CI uses free CodeQL instead of `claude-code-action`.
+- **Calendar without credentials first:** demo calendar and ICS import. Google sign-in and Google Calendar come later, outside this sprint.
+- **Staffing:** Yizhang works the whole sprint. Yikang joins near the end; his issues are prepared and left unassigned until he starts.
+
+## Committed issues
+
+Points use 1 / 2 / 3 / 5 / 8. All issues below are in the [Sprint 2 milestone](https://github.com/YizhangCao/goalpilot/milestone/1) and carry a `points: N` label.
+
+### Yizhang
+
+| # | Issue | Points | Depends on |
+| --- | --- | --- | --- |
+| #17 | CI: Prettier and GitHub Actions pipeline (ESLint, Prettier check, `tsc`, unit and UI tests, integration tests on a Postgres service, Playwright E2E, `npm audit`, Gitleaks) | 5 | none |
+| #18 | CI: CodeQL code scanning | 1 | none |
+| #19 | Claude Code hooks: PreToolUse guard, PostToolUse format and lint, Stop runs tests | 3 | #17 (Prettier) |
+| #20 | Sub-agents: `security-reviewer` and `test-writer` | 2 | none |
+| #21 | Skill: `/review-pr` posts a C.L.E.A.R. review with `gh`, with AI disclosure | 3 | #20 |
+| #15 | Deterministic planner: suggest time blocks from free calendar slots | 5 | none |
+| #23 | Calendar source interface and demo calendar | 3 | #22 (audit rows) |
+| #22 | Audit log: append-only `AuditEvent` service and `/audit` page | 5 | none |
+| #24 | Save planner suggestions to the approval queue | 5 | #15, #23, #22 |
+| #25 | Approval queue UI: approve, reject and conflict re-check | 5 | #24 |
+| #26 | Production deploy with per-visitor demo sessions (signed cookie) | 3 | none |
+| #27 | Worktree-based parallel work, documented | 1 | two independent issues |
+
+**Yizhang total: 41 points.** That is still well above Sprint 1's output (two small features and a skill), so the milestone burn-down is checked every day. The first to slip would be #27's write-up and the stretch items, not the core flow (#15 → #23 → #22 → #24 → #25).
+
+### Yikang (joins later, unassigned)
+
+| # | Issue | Points | Depends on |
+| --- | --- | --- | --- |
+| #28 | ICS file import as a calendar source | 5 | #23 |
+| #29 | Coach access: invite, accept, revoke and view goals (enforced in the data layer) | 5 | #26 (per-visitor identity) |
+| #30 | Coach comments on goals | 3 | #29 |
+| #31 | C.L.E.A.R. review of a Sprint 2 PR with `/review-pr` | 1 | #21 |
+| #10 | Goal form shows raw zod messages for invalid progress (`good first issue`) | 1 | none |
+
+**Yikang total: 15 points.** ICS import moved here from Yizhang's list on Dec 5 to balance the split.
+
+### Stretch (unassigned, labeled `stretch`)
+
+Accessibility issues #11 (2), #12 (2) and #13 (1).
+
+### Not in this sprint
+
+Labeled `later`, no milestone: #32 Google sign-in with Auth.js, and #33 Google Calendar as a calendar source (`calendar.readonly`).
+
+## Definition of Done
+
+An issue is done when all of these hold:
+
+**Process**
+
+- [ ] Strict TDD: each acceptance criterion has a failing test committed alone, then the implementation, then any refactor (`docs/testing.md`).
+- [ ] Opened as a PR that closes the issue. Reviewed with `/review-pr` (C.L.E.A.R.), with the AI disclosure in the review, and every finding fixed or answered before merge.
+- [ ] CI is green: ESLint, Prettier check, `tsc`, unit, UI and integration tests, Playwright E2E, coverage at or above 70% lines and branches.
+- [ ] The Vercel preview deploy builds and the feature works there.
+- [ ] Docs updated where behavior changed (`PRD.md`, `architecture.md`, README).
+
+**Security**
+
+- [ ] `npm audit --audit-level=high` reports nothing new; Gitleaks finds no secrets; CodeQL raises no new alerts.
+- [ ] Every external input is parsed with zod at the boundary: route and server-action arguments, uploaded ICS files, planner output before it is saved.
+- [ ] Every data-access function is scoped to the session owner (or an active coach link), and a test shows user A can't read or change user B's data.
+- [ ] Coaches have no code path to calendar, suggestions or audit data, and a test proves it.
+- [ ] Every read, suggestion, decision and write appends an audit row, and the app has no path to edit or delete audit rows.
+- [ ] Calendar text (event titles, ICS content) is never rendered as HTML, used in queries or URLs, or treated as instructions.
+- [ ] No secrets, tokens or calendar contents in code, logs, test fixtures or screenshots; no `.env*` files committed.
+- [ ] No new paid service, API key or runtime model call.
+
+## Standups
+
+One short entry per working day: done since the last entry, next, blockers. Entries are added on the day; none are written in advance.
+
+| Date | Who | Done | Next | Blockers |
+| --- | --- | --- | --- | --- |
+| Dec 5 | Yizhang | Replaced the in-app LLM agent with a deterministic planner in the docs (PR #16, issue #15). Mapped P3 requirements against `main`; wrote `sprint-1.md` and this plan; created the Sprint 2 milestone, labels and issues #17–#33. | #17 CI pipeline, then the worktree pair. | No model API tokens, so all AI review runs locally (#21). |
+
+## Retrospective
+
+To be written on Dec 12.
