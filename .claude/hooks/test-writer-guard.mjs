@@ -26,6 +26,8 @@ export function isTestFilePath(filePath, projectDir) {
 
   relative = posix.normalize(relative);
   if (relative === ".." || relative.startsWith("../") || relative.startsWith("/")) return false;
+  // Tests under .claude/ check the agents and this guard; the agent must not weaken them.
+  if (relative.toLowerCase().startsWith(".claude/")) return false;
 
   const name = posix.basename(relative);
   if (name.startsWith(".env")) return false;
