@@ -6,10 +6,10 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Real values live only in local, gitignored files. Never commit them.
 
-| File | Variable | What it is |
-| --- | --- | --- |
-| `.env.local` | `DATABASE_URL` | Postgres (Neon) connection string for development |
-| `.env.local` | `DEV_OWNER_ID` | Optional. The owner of all goals until Auth.js is wired up (defaults to `dev-user`; refused in production) |
+| File              | Variable            | What it is                                                                                                                                           |
+| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.env.local`      | `DATABASE_URL`      | Postgres (Neon) connection string for development                                                                                                    |
+| `.env.local`      | `DEV_OWNER_ID`      | Optional. The owner of all goals until Auth.js is wired up (defaults to `dev-user`; refused in production)                                           |
 | `.env.test.local` | `TEST_DATABASE_URL` | A **separate** database (e.g. a Neon `test` branch). Integration and E2E tests wipe it. Next.js skips `.env.local` in test mode, so it must go here. |
 
 ### Commands
@@ -17,6 +17,24 @@ Real values live only in local, gitignored files. Never commit them.
 - `npm run db:migrate`: create and apply a migration (`prisma migrate dev`)
 - `npm test`: all Vitest projects (`unit`, `ui`, `int`); `npm run test:coverage` enforces 70% lines and branches
 - `npm run test:e2e`: Playwright against `next dev` on port 3100, pointed at the test database
+- `npm run format`: format the repo with Prettier
+
+### CI
+
+`.github/workflows/ci.yml` runs on every pull request and on every push to `main`. It needs no repository secrets: the database jobs use a `postgres:17` service container. Every job installs dependencies with `npm ci` (npm cache on). To run a job locally:
+
+| Job                | What it checks                                                    | Run it locally                                                                                      |
+| ------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| ESLint             | Lint rules                                                        | `npm run lint`                                                                                      |
+| Prettier           | Formatting                                                        | `npm run format:check` (fix with `npm run format`)                                                  |
+| Typecheck          | `next typegen`, then `tsc --noEmit`                               | `npm run typecheck`                                                                                 |
+| Tests and coverage | Unit, UI and integration tests; fails under 70% lines or branches | `npm run test:coverage` (needs `TEST_DATABASE_URL`)                                                 |
+| Integration tests  | `*.int.test.ts` against Postgres                                  | `npm run test:int` (needs `TEST_DATABASE_URL`)                                                      |
+| Playwright E2E     | Browser flows; uploads the HTML report and traces when it fails   | `npx playwright install chromium` once, then `npm run test:e2e` (needs `TEST_DATABASE_URL`)         |
+| npm audit          | No high or critical advisories in dependencies                    | `npm audit --audit-level=high`                                                                      |
+| Gitleaks           | No secrets anywhere in the git history                            | [Install Gitleaks](https://github.com/gitleaks/gitleaks#installing), then `gitleaks git --redact .` |
+
+`package.json` overrides `effect` to 3.22.6 because Prisma pins a version with a high-severity advisory. Remove the override once Prisma ships a fix.
 
 ## Getting Started
 

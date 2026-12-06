@@ -47,7 +47,9 @@ function GoalItem({ goal }: { goal: GoalView }) {
             <p className="text-sm text-zinc-500">
               Due {formatTargetDate(goal.targetDate)} · {STATUS_LABELS[goal.status]}
             </p>
-            {goal.description && <p className="mt-1 text-sm break-words whitespace-pre-line">{goal.description}</p>}
+            {goal.description && (
+              <p className="mt-1 text-sm break-words whitespace-pre-line">{goal.description}</p>
+            )}
             <div className="mt-2 flex items-center gap-2">
               <div
                 role="progressbar"

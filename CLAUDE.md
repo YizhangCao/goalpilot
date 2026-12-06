@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
-GoalPilot is a goal planner that plans *with* the user: it reads the busy times on their calendar, drafts time blocks for their goals with a deterministic planner, and changes nothing until the user approves. The app calls no language model at runtime. Requirements live in the PRD; the long-form guides are imported below.
+GoalPilot is a goal planner that plans _with_ the user: it reads the busy times on their calendar, drafts time blocks for their goals with a deterministic planner, and changes nothing until the user approves. The app calls no language model at runtime. Requirements live in the PRD; the long-form guides are imported below.
 
 ## Stack
 

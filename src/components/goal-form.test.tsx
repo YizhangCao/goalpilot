@@ -35,7 +35,10 @@ describe("GoalForm (create)", () => {
     await user.click(screen.getByRole("button", { name: "Add goal" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith("/api/goals", expect.objectContaining({ method: "POST" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/goals",
+      expect.objectContaining({ method: "POST" }),
+    );
     expect(sentBody(fetchMock)).toEqual({
       title: "Ship MVP",
       description: "v1",
@@ -60,7 +63,10 @@ describe("GoalForm (create)", () => {
   });
 
   it("shows field errors from the API next to the fields", async () => {
-    mockFetch(400, { error: "Invalid input", fields: { title: ["Title is required"], targetDate: ["Bad date"] } });
+    mockFetch(400, {
+      error: "Invalid input",
+      fields: { title: ["Title is required"], targetDate: ["Bad date"] },
+    });
     const user = userEvent.setup();
     render(<GoalForm mode="create" />);
 
@@ -85,7 +91,10 @@ describe("GoalForm (create)", () => {
   });
 
   it("falls back to a generic message when the error body isn't JSON", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("<html>", { status: 502 })),
+    );
     const user = userEvent.setup();
     render(<GoalForm mode="create" />);
 
@@ -108,8 +117,15 @@ describe("GoalForm (edit)", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith(`/api/goals/${goal.id}`, expect.objectContaining({ method: "PATCH" }));
-    expect(sentBody(fetchMock)).toMatchObject({ title: "Apply to jobs", status: "done", progress: 20 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/goals/${goal.id}`,
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(sentBody(fetchMock)).toMatchObject({
+      title: "Apply to jobs",
+      status: "done",
+      progress: 20,
+    });
     expect(refresh).toHaveBeenCalledOnce();
   });
 

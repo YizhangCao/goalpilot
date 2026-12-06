@@ -12,7 +12,11 @@ afterEach(() => {
 
 describe("getEnv", () => {
   it("parses the environment", async () => {
-    const { getEnv } = await loadEnv({ DATABASE_URL: "postgres://x", NODE_ENV: "test", DEV_OWNER_ID: undefined });
+    const { getEnv } = await loadEnv({
+      DATABASE_URL: "postgres://x",
+      NODE_ENV: "test",
+      DEV_OWNER_ID: undefined,
+    });
     expect(getEnv()).toMatchObject({ DATABASE_URL: "postgres://x", NODE_ENV: "test" });
   });
 

@@ -12,12 +12,12 @@ Don't write implementation code before its failing test is committed, and don't 
 
 ## Layers
 
-| Layer | Tool | Scope | Location |
-| --- | --- | --- | --- |
-| Unit | Vitest | Pure logic: zod schemas, the planner (free slots, ordering, block placement), suggestion status transitions, brief formatting, authorization helpers. No network, no DB. | `src/**/*.test.ts` next to the code |
-| Property | Vitest + fast-check | Planner invariants over generated calendars and goals (see below). | `src/lib/planner/*.test.ts` |
-| Integration | Vitest | Services and server actions against a real PostgreSQL test database (separate Neon branch or local Postgres); Google Calendar mocked at the HTTP boundary. | `src/**/*.int.test.ts` |
-| E2E | Playwright | Full user flows in a browser against `npm run build && npm start`, with test auth and mocked external APIs. | `e2e/` |
+| Layer       | Tool                | Scope                                                                                                                                                                    | Location                            |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| Unit        | Vitest              | Pure logic: zod schemas, the planner (free slots, ordering, block placement), suggestion status transitions, brief formatting, authorization helpers. No network, no DB. | `src/**/*.test.ts` next to the code |
+| Property    | Vitest + fast-check | Planner invariants over generated calendars and goals (see below).                                                                                                       | `src/lib/planner/*.test.ts`         |
+| Integration | Vitest              | Services and server actions against a real PostgreSQL test database (separate Neon branch or local Postgres); Google Calendar mocked at the HTTP boundary.               | `src/**/*.int.test.ts`              |
+| E2E         | Playwright          | Full user flows in a browser against `npm run build && npm start`, with test auth and mocked external APIs.                                                              | `e2e/`                              |
 
 ## Required coverage
 

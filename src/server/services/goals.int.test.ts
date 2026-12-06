@@ -39,8 +39,12 @@ describe("createGoal", () => {
   });
 
   it("rejects invalid input without writing anything", async () => {
-    await expect(createGoal(ALICE, { title: " ", targetDate: "2026-12-20" })).rejects.toBeInstanceOf(ZodError);
-    await expect(createGoal(ALICE, { title: "Ok", targetDate: "soon" })).rejects.toBeInstanceOf(ZodError);
+    await expect(
+      createGoal(ALICE, { title: " ", targetDate: "2026-12-20" }),
+    ).rejects.toBeInstanceOf(ZodError);
+    await expect(createGoal(ALICE, { title: "Ok", targetDate: "soon" })).rejects.toBeInstanceOf(
+      ZodError,
+    );
     expect(await db.goal.count()).toBe(0);
   });
 
@@ -68,9 +72,19 @@ describe("updateGoal", () => {
   it("updates the given fields and returns the goal", async () => {
     const goal = await createGoal(ALICE, { title: "Apply", targetDate: "2026-12-20" });
 
-    const updated = await updateGoal(ALICE, goal.id, { progress: 60, status: "in_progress", description: "5 of 8" });
+    const updated = await updateGoal(ALICE, goal.id, {
+      progress: 60,
+      status: "in_progress",
+      description: "5 of 8",
+    });
 
-    expect(updated).toMatchObject({ id: goal.id, title: "Apply", progress: 60, status: "in_progress", description: "5 of 8" });
+    expect(updated).toMatchObject({
+      id: goal.id,
+      title: "Apply",
+      progress: 60,
+      status: "in_progress",
+      description: "5 of 8",
+    });
   });
 
   it("rejects invalid input", async () => {
