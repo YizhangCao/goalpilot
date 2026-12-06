@@ -66,4 +66,12 @@ describe("test-writer sub-agent", () => {
     expect(body).toMatch(/fail/);
     expect(body).toMatch(/never commit/i);
   });
+
+  it("says the guard is not a sandbox and the caller must review every touched file", () => {
+    const { body } = loadAgent("test-writer");
+    expect(body).toMatch(/not a sandbox/i);
+    expect(body).not.toMatch(/enforces these/);
+    expect(body).toContain("git status");
+    expect(body).toMatch(/child_process/);
+  });
 });
