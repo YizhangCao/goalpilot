@@ -1,0 +1,25 @@
+# Dependencies and lockfile
+node_modules/
+package-lock.json
+
+# Build, test and tool output
+.next/
+out/
+build/
+coverage/
+test-results/
+playwright-report/
+.playwright-mcp/
+next-env.d.ts
+
+# Generated code
+src/generated/
+
+# Applied migrations are never edited
+prisma/migrations/
+
+# Verbatim historical records
+docs/hw4/**
+docs/hw5/**
+docs/process/sessions/**
+.claude/skills/**/versions/**
