@@ -79,5 +79,11 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main();
+  // Claude Code lets a call through on any exit code but 2, so a crash must block.
+  try {
+    await main();
+  } catch {
+    process.stderr.write("test-writer guard: the hook failed; refusing.\n");
+    process.exit(2);
+  }
 }
