@@ -1,0 +1,215 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { commandTouchesEnv, decide, isEnvPath, isForcePush } from "./pre-tool-guard.mjs";
+
+const script = fileURLToPath(new URL("./pre-tool-guard.mjs", import.meta.url));
+
+describe("pre-tool guard", () => {
+  describe("recognizes .env files in any letter case", () => {
+    it.each([
+      ".env",
+      ".env.local",
+      ".ENV",
+      ".Env.production",
+      ".env.example",
+      "config/.env",
+      "./.env.local",
+      "e2e/fixtures/.eNv.test",
+      "D:\\code\\goalpilot\\.env.local",
+      "D:/code/goalpilot/.env",
+      ".\\.ENV",
+      "**/.env*",
+    ])("treats %j as a .env file", (path) => {
+      expect(isEnvPath(path)).toBe(true);
+    });
+
+    it.each([
+      "src/server/env.ts",
+      "env.ts",
+      "docs/environment.md",
+      ".envrc-notes/readme.md",
+      "D:\\code\\goalpilot\\src\\server\\env.ts",
+      "",
+    ])("does not treat %j as a .env file", (path) => {
+      expect(isEnvPath(path)).toBe(false);
+    });
+
+    it.each([undefined, null, 42, {}, [".env"]])(
+      "does not treat non-string %j as a .env file",
+      (path) => {
+        expect(isEnvPath(path)).toBe(false);
+      },
+    );
+  });
+
+  describe("recognizes shell commands that touch .env files", () => {
+    it.each([
+      "cat .env",
+      "cat ./.env.local",
+      "type .env.local",
+      "Get-Content .\\.ENV",
+      'Get-Content -Path ".env.production"',
+      "less config/.env",
+      "cp .env.example .env.local",
+      "echo x >> .env",
+      "node -e \"require('fs').readFileSync('.env')\"",
+    ])("flags %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(true);
+    });
+
+    it.each([
+      'node -e "console.log(process.env.NODE_ENV)"',
+      "echo $env:PATH",
+      "node src/server/env.ts",
+      "npm run dev",
+      "git status",
+      "grep -r environment docs",
+      "",
+    ])("does not flag %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(false);
+    });
+
+    it.each([undefined, null, 7])("does not flag non-string %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(false);
+    });
+  });
+
+  describe("recognizes force pushes", () => {
+    it.each([
+      "git push --force",
+      "git push -f",
+      "git push origin main --force",
+      "git push --force-with-lease",
+      "git push -uf origin x",
+      "git push origin +main",
+      "git push origin +HEAD:main",
+      "npm test && git push -f",
+      "npm test; git push --force",
+      "npm test || git push --force origin main",
+      "git -C ../repo push --force",
+    ])("flags %j", (command) => {
+      expect(isForcePush(command)).toBe(true);
+    });
+
+    it.each([
+      "git push",
+      "git push -u origin feature/19-x",
+      "git push origin main",
+      "git status --force",
+      'git commit -m "fix"',
+      "",
+    ])("does not flag %j", (command) => {
+      expect(isForcePush(command)).toBe(false);
+    });
+
+    it.each([undefined, null, 1])("does not flag non-string %j", (command) => {
+      expect(isForcePush(command)).toBe(false);
+    });
+  });
+
+  describe("refuses file tools that name a .env file and says why", () => {
+    it.each([
+      { tool_name: "Read", tool_input: { file_path: ".env" } },
+      { tool_name: "Read", tool_input: { file_path: "D:\\code\\goalpilot\\.env.local" } },
+      { tool_name: "Read", tool_input: { file_path: ".ENV" } },
+      { tool_name: "Edit", tool_input: { file_path: ".env.example" } },
+      { tool_name: "Write", tool_input: { file_path: "config/.Env.production" } },
+      { tool_name: "MultiEdit", tool_input: { file_path: ".env" } },
+      { tool_name: "NotebookEdit", tool_input: { notebook_path: ".env.ipynb" } },
+      { tool_name: "Grep", tool_input: { pattern: "SECRET", path: ".env" } },
+      { tool_name: "Grep", tool_input: { pattern: "SECRET", glob: ".env*" } },
+      { tool_name: "Glob", tool_input: { pattern: "**/.env*" } },
+      { tool_name: "Glob", tool_input: { pattern: "*", path: "config/.env.d" } },
+    ])("refuses %j", (input) => {
+      const result = decide(input);
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/\.env/);
+      expect(result.reason).toMatch(/secret/i);
+    });
+  });
+
+  describe("refuses shell commands that touch .env files and says why", () => {
+    it.each([
+      { tool_name: "Bash", tool_input: { command: "cat .env.local" } },
+      { tool_name: "Bash", tool_input: { command: "cp .env.example .env.local" } },
+      { tool_name: "PowerShell", tool_input: { command: "Get-Content .\\.ENV" } },
+      { tool_name: "PowerShell", tool_input: { command: 'Get-Content -Path ".env.production"' } },
+    ])("refuses %j", (input) => {
+      const result = decide(input);
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/\.env/);
+    });
+  });
+
+  describe("refuses force pushes and says why", () => {
+    it.each([
+      { tool_name: "Bash", tool_input: { command: "git push --force" } },
+      { tool_name: "Bash", tool_input: { command: "npm test && git push -f" } },
+      { tool_name: "PowerShell", tool_input: { command: "git push origin +main" } },
+      { tool_name: "PowerShell", tool_input: { command: "git push --force-with-lease" } },
+    ])("refuses %j", (input) => {
+      const result = decide(input);
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/force push/i);
+      expect(result.reason).toMatch(/history/i);
+    });
+  });
+
+  describe("allows everything else", () => {
+    it.each([
+      { tool_name: "Read", tool_input: { file_path: "src/a.ts" } },
+      { tool_name: "Read", tool_input: { file_path: "src/server/env.ts" } },
+      { tool_name: "Edit", tool_input: { file_path: "docs/environment.md" } },
+      { tool_name: "Grep", tool_input: { pattern: "process\\.env", path: "src" } },
+      { tool_name: "Glob", tool_input: { pattern: "src/**/*.ts" } },
+      { tool_name: "Bash", tool_input: { command: "npm test" } },
+      { tool_name: "Bash", tool_input: { command: "git push -u origin feature/19-x" } },
+      { tool_name: "PowerShell", tool_input: { command: "git push -u origin x" } },
+      { tool_name: "WebSearch", tool_input: { query: ".env" } },
+      { tool_name: "Read" },
+    ])("allows %j", (input) => {
+      expect(decide(input)).toEqual({ allow: true });
+    });
+  });
+
+  describe("blocks a refused call with exit code 2", () => {
+    function runHook(stdin: string) {
+      return spawnSync(process.execPath, [script], { input: stdin, encoding: "utf8" });
+    }
+
+    it("exits 2 with the reason on stderr for reading a .env file", () => {
+      const result = runHook(
+        JSON.stringify({ tool_name: "Read", tool_input: { file_path: ".env" } }),
+      );
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(/\.env/);
+    });
+
+    it("exits 2 with the reason on stderr for a force push", () => {
+      const result = runHook(
+        JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push --force" } }),
+      );
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(/force push/i);
+    });
+
+    it("exits 0 for an allowed call", () => {
+      const result = runHook(
+        JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm test" } }),
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it("exits 2 when the input isn't valid JSON", () => {
+      expect(runHook("not json").status).toBe(2);
+    });
+
+    it("exits 2 rather than failing open on JSON null", () => {
+      expect(runHook("null").status).toBe(2);
+    });
+  });
+});
