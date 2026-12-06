@@ -15,7 +15,7 @@ Yikang owns #29, #30, #28, #10 and #31.
 - [ ] 9. **[Dec 9] #23** calendar source interface and demo calendar.
 - [ ] 10. **[Dec 10] #24** save planner suggestions to the approval queue.
 - [ ] 11. **[Dec 10] #25** approval queue UI.
-- [ ] 12. **[Dec 11] #32** Auth.js Google sign-in (`proxy.ts`), test-only E2E sign-in that can't run in production; E2E sign in → goal → suggestion → approve → audit log.
+- [ ] 12. **[Dec 11] #32** Auth.js Google sign-in (`proxy.ts`), test-only E2E sign-in that can't run in production; E2E sign in → goal → suggestion → approve → audit log. New variables: Claude lists the names; Yizhang edits `.env.example` by hand (the `Read(./.env.*)` deny rule stays, see #46).
 - [ ] 13. **[Dec 11] #26** production deploy on merge to main; URL in README, evidence in `docs/`.
 - [ ] 14. **[Dec 12] #40** Gitleaks pre-commit hook; **#41** auto-memory and CLAUDE.md evolution section (placeholder for the `/memory` screenshot).
 - [ ] 15. **[Dec 12]** Sprint 2 retrospective with real numbers; short Sprint 3 (Dec 12–15) in `docs/process/sprint-3.md`.
