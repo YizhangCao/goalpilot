@@ -6,7 +6,9 @@ import { pathToFileURL } from "node:url";
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 // Chaining, pipes, redirects, substitution and new lines could run anything.
-const SHELL_OPERATORS = /[;&|<>`$\r\n]/;
+// Backslashes and braces are refused too: the shell would unescape "\-\-x" or
+// expand "{--x,}" into a flag that the word-by-word check below never sees.
+const SHELL_OPERATORS = /[;&|<>`$\r\n\\{}]/;
 const ENV_FILE = /(^|[/\\:=])\.env/;
 
 // Only these flags may follow each command. Anything else that starts with "-"
