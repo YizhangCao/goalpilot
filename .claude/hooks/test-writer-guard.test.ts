@@ -119,6 +119,20 @@ describe("test-writer guard", () => {
     });
   });
 
+  describe("refuses commands that would print .env files", () => {
+    it.each([
+      "git diff --no-index /dev/null .env",
+      "git diff -- .env",
+      "git diff HEAD -- .env.local",
+      "git log -- e2e/.env",
+      "git diff HEAD:.env",
+      'git diff -- ".env"',
+      "npx vitest run .env.test",
+    ])("refuses %j", (command) => {
+      expect(isAllowedBashCommand(command)).toBe(false);
+    });
+  });
+
   describe("decides on a hook call", () => {
     it("allows Write to a test file", () => {
       const input = { tool_name: "Write", tool_input: { file_path: "src/a.test.ts" } };
