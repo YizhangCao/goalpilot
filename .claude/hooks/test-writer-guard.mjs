@@ -137,11 +137,9 @@ export function decide(input, projectDir) {
   }
 
   if (tool === "Bash") {
-    if (isAllowedBashCommand(toolInput.command)) return { allow: true };
     return {
       allow: false,
-      reason:
-        "test-writer may only run tests (npx vitest run, npm test, npm run test:unit, npm run test:int, npx playwright test) and read-only git (status, diff, log), with no shell operators.",
+      reason: "test-writer has no Bash: the main session runs the tests and git.",
     };
   }
 
