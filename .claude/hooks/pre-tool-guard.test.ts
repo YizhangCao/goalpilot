@@ -212,4 +212,66 @@ describe("pre-tool guard", () => {
       expect(runHook("null").status).toBe(2);
     });
   });
+
+  describe("doesn't refuse commands whose text only mentions .env, such as PR bodies, comments and commit messages", () => {
+    it.each([
+      'gh pr comment 45 --body "DoD: no .env* files committed"',
+      "gh pr create --title \"Guard .env access\" --body 'Never read .env.local'",
+      'gh pr review 45 --comment -b "Checked: Read(./.env) is denied"',
+      "gh issue create --title x --body-file - <<'EOF'\nThe guard refuses cat .env\nEOF",
+      "cat > /tmp/pr-body.md <<'EOF'\nThe deny rules cover Read(./.env.*)\nEOF\ngh pr create --body-file /tmp/pr-body.md",
+      'git commit -m "docs: never read .env files"',
+      "git commit -F - <<'EOF'\nfeat: refuse .env access\nEOF",
+      "gh pr comment 45 --body @'\nNo .env* files committed\n'@",
+      'gh pr comment 45 --body "no .env files" && git status',
+    ])("does not flag %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(false);
+    });
+  });
+
+  describe("still refuses .env access hidden in text arguments or heredocs", () => {
+    it.each([
+      "gh pr comment 45 --body-file .env.local",
+      'gh pr comment 45 --body "$(cat .env)"',
+      'gh pr comment 45 --body "`cat .env`"',
+      "node <<'EOF'\nrequire('fs').readFileSync('.env')\nEOF",
+      "cat <<'EOF' | sh\ncat .env\nEOF",
+      "cat > notes.md <<EOF\n$(cat .env)\nEOF",
+      'gh pr comment 45 --body "fine" && cat .env.local',
+      'gh pr comment 45 --body "$(Get-Content .env)"',
+      "@'\nGet-Content .env\n'@ | Invoke-Expression",
+      "cat .env",
+      "Get-Content .env.local",
+    ])("flags %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(true);
+    });
+  });
+
+  describe("lets shell tools post text that only mentions .env, and still refuses executed reads", () => {
+    it.each([
+      {
+        tool_name: "Bash",
+        tool_input: {
+          command:
+            "cat > /tmp/pr-body.md <<'EOF'\nThe deny rules cover Read(./.env.*)\nEOF\ngh pr create --body-file /tmp/pr-body.md",
+        },
+      },
+      {
+        tool_name: "PowerShell",
+        tool_input: { command: "gh pr comment 45 --body @'\nNo .env* files committed\n'@" },
+      },
+    ])("allows %j", (input) => {
+      expect(decide(input)).toEqual({ allow: true });
+    });
+
+    it("refuses a PR comment whose body substitutes $(cat .env)", () => {
+      const result = decide({
+        tool_name: "Bash",
+        tool_input: { command: 'gh pr comment 45 --body "$(cat .env)"' },
+      });
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/\.env/);
+    });
+  });
 });
