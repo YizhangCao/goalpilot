@@ -47,6 +47,15 @@ describe("test-writer guard", () => {
     });
   });
 
+  describe("refuses .env files in any letter case", () => {
+    it.each(["e2e/.ENV", "e2e/.Env.local", "e2e/fixtures/.eNv.test", ".ENV"])(
+      "refuses %j",
+      (path) => {
+        expect(isTestFilePath(path, projectDir)).toBe(false);
+      },
+    );
+  });
+
   describe("refuses test files under .claude/, which guard the agents themselves", () => {
     it.each([
       ".claude/hooks/test-writer-guard.test.ts",
