@@ -114,6 +114,8 @@ describe("test-writer guard", () => {
       "npm test --prefix ../other",
       "git log --output=src/x.ts",
       "git diff --ext-diff",
+      "npx vitest run \\-\\-outputFile=src/a.ts",
+      "npx vitest run {--outputFile=src/a.ts,}",
     ])("refuses %j", (command) => {
       expect(isAllowedBashCommand(command)).toBe(false);
     });
