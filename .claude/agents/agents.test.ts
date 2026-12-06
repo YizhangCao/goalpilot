@@ -15,6 +15,20 @@ function loadAgent(name: string) {
   return { frontmatter, body, tools };
 }
 
+describe("docs/claude-workflow.md", () => {
+  it("says when to use each sub-agent", () => {
+    const path = fileURLToPath(new URL("../../docs/claude-workflow.md", import.meta.url));
+    const text = readFileSync(path, "utf8");
+    const section = /^## Sub-agents\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(
+      text.replace(/\r\n/g, "\n"),
+    )?.[1];
+    expect(section).toBeDefined();
+    for (const agent of ["security-reviewer", "test-writer"]) {
+      expect(section).toMatch(new RegExp(`### \`?${agent}\`?\\n[\\s\\S]*?\\*\\*When:\\*\\*`));
+    }
+  });
+});
+
 describe("security-reviewer sub-agent", () => {
   it("has only read-only tools", () => {
     const { frontmatter, tools } = loadAgent("security-reviewer");
