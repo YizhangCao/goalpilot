@@ -31,9 +31,57 @@ export function isEnvPath(path) {
 // process.env and $env:PATH don't match.
 const ENV_WORD = /(?:^|[\s'"`/\\=(<>|;&,])\.env[\w.*-]*(?=$|[\s'"`/\\;|&)<>,])/i;
 
-/** True when a Bash or PowerShell command names a .env* file. */
+/** True when a Bash or PowerShell command names a .env* file outside text that is only data. */
 export function commandTouchesEnv(command) {
-  return typeof command === "string" && ENV_WORD.test(command);
+  return typeof command === "string" && ENV_WORD.test(stripInertText(command));
+}
+
+// Text that can run: command substitution in bash or PowerShell.
+const EXPANDS = /\$\(|`/;
+const TEXT_CONSUMER = /^\s*(?:gh|git)\s/;
+const TEXT_FLAG_VALUE =
+  /(\s(?:--body|-b|--title|-t|--message|-m|--notes))(\s+|=)('[^']*'|"(?:[^"\\]|\\.)*")/g;
+const HEREDOC = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)\n[ \t]*\2[ \t]*(?=\n|$)/g;
+const HERE_STRING = /@(['"])\r?\n([\s\S]*?)\r?\n\1@([^\n]*)/g;
+
+/** The part of the command's current segment (after &&, ||, ;, | or a newline) before `index`. */
+function segmentBefore(command, index) {
+  return command
+    .slice(0, index)
+    .split(/&&|\|\||[;|\n]/)
+    .pop();
+}
+
+/**
+ * Blanks text that is never executed, so it can mention .env without being refused:
+ * PR bodies, comments and commit messages passed to gh or git as quoted flag values,
+ * heredocs fed to gh, git or `cat > file`, and PowerShell here-strings passed to gh or
+ * git or assigned to a variable. Text that can run stays: $(...) or backticks, unquoted
+ * heredocs that expand, and anything piped onward or fed to another program.
+ */
+function stripInertText(command) {
+  let text = command.replace(HEREDOC, (match, quote, tag, rest, body, offset) => {
+    if (rest.includes("|")) return match;
+    if (!quote && EXPANDS.test(body)) return match;
+    const header = segmentBefore(command, offset) + rest;
+    const writesFile = /^\s*cat\b/.test(header) && header.includes(">");
+    if (!TEXT_CONSUMER.test(header) && !writesFile) return match;
+    return `<<${quote}${tag}${quote}${rest}\n\n${tag}`;
+  });
+
+  text = text.replace(HERE_STRING, (match, quote, body, rest, offset) => {
+    if (/^\s*\|/.test(rest)) return match;
+    if (quote === '"' && EXPANDS.test(body)) return match;
+    const before = segmentBefore(text, offset);
+    if (!TEXT_CONSUMER.test(before) && !/^\s*\$\w+\s*=\s*$/.test(before)) return match;
+    return `@${quote}\n\n${quote}@${rest}`;
+  });
+
+  return text.replace(TEXT_FLAG_VALUE, (match, flag, separator, value, offset) => {
+    if (value.startsWith('"') && EXPANDS.test(value)) return match;
+    if (!TEXT_CONSUMER.test(segmentBefore(text, offset))) return match;
+    return `${flag}${separator}""`;
+  });
 }
 
 /** True when a command contains `git push` with --force, -f, --force-with-lease or a +refspec. */
