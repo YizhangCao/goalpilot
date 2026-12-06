@@ -40,13 +40,21 @@ describe("security-reviewer sub-agent", () => {
 });
 
 describe("test-writer sub-agent", () => {
-  it("has only the tools it needs to write and run tests", () => {
+  it("has only read tools and Write/Edit, and no Bash", () => {
     const { frontmatter, tools } = loadAgent("test-writer");
     expect(frontmatter).toMatch(/^name: test-writer$/m);
     expect(tools.length).toBeGreaterThan(0);
+    expect(tools).not.toContain("Bash");
     for (const tool of tools) {
-      expect([...READ_ONLY_TOOLS, "Write", "Edit", "Bash"]).toContain(tool);
+      expect([...READ_ONLY_TOOLS, "Write", "Edit"]).toContain(tool);
     }
+  });
+
+  it("leaves running the tests to the main session", () => {
+    const { frontmatter, body } = loadAgent("test-writer");
+    expect(body).toMatch(/main session runs/i);
+    expect(body).not.toMatch(/In Bash you may run/);
+    expect(frontmatter).not.toMatch(/run tests/);
   });
 
   it("wires the guard as PreToolUse hooks for Write, Edit and Bash", () => {

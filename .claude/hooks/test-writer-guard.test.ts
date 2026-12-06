@@ -158,6 +158,15 @@ describe("test-writer guard", () => {
       expect(decide(input, projectDir).allow).toBe(false);
     });
 
+    it.each(["npx vitest run src/a.test.ts", "npm test", "git status", ""])(
+      "refuses every Bash call, even %j",
+      (command) => {
+        const result = decide({ tool_name: "Bash", tool_input: { command } }, projectDir);
+        expect(result.allow).toBe(false);
+        expect(result.reason).toMatch(/no Bash/);
+      },
+    );
+
     it("allows read-only tools", () => {
       const input = { tool_name: "Read", tool_input: { file_path: "src/a.ts" } };
       expect(decide(input, projectDir).allow).toBe(true);
