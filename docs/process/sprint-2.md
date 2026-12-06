@@ -65,6 +65,7 @@ An issue is done when all of these hold:
 - [ ] Opened as a PR that closes the issue. Reviewed with `/review-pr` (C.L.E.A.R.), with the AI disclosure in the review, and every finding fixed or answered before merge.
 - [ ] CI is green: ESLint, Prettier check, `tsc`, unit, UI and integration tests, Playwright E2E, coverage at or above 70% lines and branches.
 - [ ] The Vercel preview deploy builds and the feature works there.
+- [ ] After the PR merges, its Neon preview branch is deleted, so the project stays under Neon's branch limit (a full limit makes preview deploys fail).
 - [ ] Docs updated where behavior changed (`PRD.md`, `architecture.md`, README).
 
 **Security**
