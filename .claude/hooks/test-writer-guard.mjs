@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 // Chaining, pipes, redirects, substitution and new lines could run anything.
 const SHELL_OPERATORS = /[;&|<>`$\r\n]/;
+const ENV_FILE = /(^|[/\\:=])\.env/;
 
 // Only these flags may follow each command. Anything else that starts with "-"
 // is refused, because runner flags such as --outputFile, --coverage.* or
@@ -62,6 +63,9 @@ function argsAllowed(args, command) {
   let seenDoubleDash = false;
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
+    // A path or revision naming a .env file (".env", "e2e/.env", "HEAD:.env")
+    // would print secrets into the transcript.
+    if (ENV_FILE.test(token)) return false;
     if (!token.startsWith("-")) continue;
     // npm passes everything after a single "--" on to the runner.
     if (command.npm && token === "--" && !seenDoubleDash) {
