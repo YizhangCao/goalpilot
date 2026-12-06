@@ -34,6 +34,28 @@ These are shared project rules, committed to the repo. Personal overrides go in 
 
 Deny rules match command prefixes, so a reworded command can slip past them. They are a safety net, not a guarantee; still read what Claude asks to run.
 
+## Sub-agents
+
+The project has two sub-agents in `.claude/agents/`. Each one gets only the tools it needs, and `.claude/agents/agents.test.ts` checks those tool lists.
+
+### `security-reviewer`
+
+**When:** before opening or merging a PR, and on any change that touches auth, data access, the planner, calendar input, the audit log or dependencies.
+
+**How:** run `git diff main...HEAD` yourself and give the agent the full diff and the list of changed files. It has only Read, Grep and Glob, so it can't run git or change anything. It checks the change against `docs/security.md` and the Security list in the Definition of Done (`docs/process/sprint-2.md`), and reports each finding with file, line, severity, rule and a suggested fix. Fix each finding with a failing test first, then run the reviewer again on the new diff until no high or medium findings are left.
+
+### `test-writer`
+
+**When:** at the start of each TDD cycle (the red step), before any implementation code exists. Give it the issue number or the quoted criteria, and the code area.
+
+**How:** it reads the code and writes tests, and nothing else. It may only create or edit `*.test.ts`, `*.test.tsx`, `*.int.test.ts` and files under `e2e/`. It may not touch `.claude/` or any `.env*` file, and it has no shell. A PreToolUse hook (`.claude/hooks/test-writer-guard.mjs`) refuses any other write, and any Bash call if the tool is ever added back. If the hook crashes, it refuses too. The agent reports the tests it wrote, the command to run them and the failure it expects. Then the main session:
+
+1. runs `git status` and reviews every file the agent touched _before_ running anything. The hook guards against accidental edits but is not a sandbox: a test can run any Node code;
+2. runs the tests and confirms each fails for the expected reason;
+3. commits the tests alone as `test(<scope>): <criterion>`.
+
+The agent never commits or runs commands.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
