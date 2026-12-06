@@ -20,26 +20,35 @@ const ENV_REASON =
 const FORCE_PUSH_REASON =
   "Blocked: a force push rewrites shared history and can destroy a teammate's commits. Push normally, or ask the user.";
 
-/** True when the path's last segment starts with ".env", in any letter case. */
+// The one .env* file that holds only variable names (CLAUDE.md), compared in lower case.
+const ENV_EXAMPLE = ".env.example";
+
+/** True when the path's last segment starts with ".env", in any letter case, except .env.example. */
 export function isEnvPath(path) {
   if (typeof path !== "string" || path === "") return false;
   const segments = path.replace(/\\/g, "/").replace(/\/+$/, "").split("/");
-  return segments[segments.length - 1].toLowerCase().startsWith(".env");
+  const name = segments[segments.length - 1].toLowerCase();
+  return name.startsWith(".env") && name !== ENV_EXAMPLE;
 }
 
-// ".env" as a word of its own: not preceded by a name character, so
-// process.env and $env:PATH don't match.
-const ENV_WORD = /(?:^|[\s'"`/\\=(<>|;&,])\.env[\w.*-]*(?=$|[\s'"`/\\;|&)<>,])/i;
+// ".env" not preceded by a name character (so process.env, import.meta.env and $env:PATH
+// don't match), then the rest of the name: everything up to whitespace, a quote or a shell
+// separator. `$ : @ ? [ { / *` continue the name, so .env$u and .env.example/../.env are
+// whole names, never exactly .env.example.
+const ENV_NAME = /(?<![A-Za-z0-9_])\.env[^\s'"`;|&<>,()]*/gi;
 
 /**
- * True when a Bash or PowerShell command names a .env* file anywhere in its text, quoted or
- * not. There is deliberately no shell-quoting parser here: a regex can't track where a shell
- * quote really ends, and quote desync bypassed one twice (#20, #45). Text that only mentions
- * .env (PR bodies, review comments, commit messages) goes through a file written with the
- * Write tool, whose content is never checked: `gh … --body-file <file>`, `git commit -F <file>`.
+ * True when a Bash or PowerShell command names a .env* file other than .env.example anywhere
+ * in its text, quoted or not. There is deliberately no shell-quoting parser here: a regex can't
+ * track where a shell quote really ends, and quote desync bypassed one twice (#20, #45). Text
+ * that only mentions .env (PR bodies, review comments, commit messages) goes through a file
+ * written with the Write tool, whose content is never checked: `gh … --body-file <file>`,
+ * `git commit -F <file>`. This is a speed bump against mistakes, not a sandbox: a name built
+ * at run time (`.e""nv`) or a script the agent writes and runs gets past any text check.
  */
 export function commandTouchesEnv(command) {
-  return typeof command === "string" && ENV_WORD.test(command);
+  if (typeof command !== "string") return false;
+  return (command.match(ENV_NAME) ?? []).some((name) => name.toLowerCase() !== ENV_EXAMPLE);
 }
 
 /** True when a command contains `git push` with --force, -f, --force-with-lease or a +refspec. */
