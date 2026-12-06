@@ -124,5 +124,19 @@ describe("test-writer guard", () => {
     it("exits 2 when the input isn't valid JSON", () => {
       expect(runHook("not json").status).toBe(2);
     });
+
+    it("exits 2 rather than failing open when the hook crashes", () => {
+      // JSON null with no CLAUDE_PROJECT_DIR used to throw a TypeError (exit 1),
+      // and Claude Code lets a call through on any exit code but 2.
+      const env = { ...process.env };
+      delete env.CLAUDE_PROJECT_DIR;
+      const result = spawnSync(process.execPath, [script], {
+        input: "null",
+        encoding: "utf8",
+        env,
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toMatch(/refusing/);
+    });
   });
 });
