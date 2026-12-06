@@ -1,6 +1,6 @@
 # GoalPilot: Product Requirements Document
 
-**GoalPilot: A Goal Agent That Plans With You, Not For You**
+**GoalPilot: A Goal Planner That Plans With You, Not For You**
 
 Team: Yizhang Cao, Yikang Liu
 
@@ -14,6 +14,8 @@ Existing tools fall short in two ways:
 - **New personal agents ask for too much and act alone.** Products such as Meta Muse want access to nearly every part of a person's digital life and can take actions without asking.
 
 No tool connects a person's goals to their real schedule while keeping them in control of every change.
+
+GoalPilot does this with a **deterministic planner**, not an AI agent. It reads the busy times on the user's calendar, finds free slots before each goal's target date, and proposes time blocks based on how much progress is left and how close the deadline is. The app calls no language model at runtime, so the same calendar and goals always give the same suggestions, and nothing changes without the user's approval.
 
 ## Target Users
 
@@ -29,8 +31,8 @@ Users set goals and connect their calendar. A user can invite **coaches** (a men
 
 | Role | Capabilities | Restrictions |
 | --- | --- | --- |
-| **User** | Connects a calendar, manages goals, reads the daily brief, approves or rejects the agent's suggestions, invites a coach. | None. The user owns their data. |
-| **Coach** | Once invited by a user, views that user's goal progress and comments on it. | Never sees calendar contents. Cannot change goals or act on the agent's suggestions. Sees only users who invited them. |
+| **User** | Connects a calendar, manages goals, reads the daily brief, approves or rejects the planner's suggestions, invites a coach. | None. The user owns their data. |
+| **Coach** | Once invited by a user, views that user's goal progress and comments on it. | Never sees calendar contents. Cannot change goals or act on the planner's suggestions. Sees only users who invited them. |
 
 ## User Stories
 
@@ -51,26 +53,29 @@ Users set goals and connect their calendar. A user can invite **coaches** (a men
 
 ### US-2: Time blocks that fit the real calendar
 
-> As a user with a busy calendar, I want the agent to read my calendar and suggest specific time blocks for each goal, so that my goals fit into the time I actually have.
+> As a user with a busy calendar, I want the planner to read my calendar and suggest specific time blocks for each goal, so that my goals fit into the time I actually have.
 
 **Acceptance criteria**
 
-- The agent reads the user's Google Calendar events for a set planning window (for example the next 7 days) using read-only access.
+- The planner reads the busy intervals on the user's Google Calendar for a set planning window (for example the next 7 days) using read-only access. It uses only the time ranges, not event titles or descriptions.
 - Each suggestion names a goal, a start time and an end time.
 - Suggested blocks never overlap existing calendar events.
 - Suggested blocks land before the goal's target date.
-- The agent gives a short reason for each suggestion (for example, "free 2-hour window, deadline in 3 days").
-- If no free time exists before a goal's target date, the agent says so instead of suggesting an overlapping block.
+- Suggested blocks fall within the user's working hours (default 9:00–18:00 in their time zone).
+- Goals with nearer deadlines and more remaining progress get blocks first, and more of them.
+- The planner gives a short reason for each suggestion (for example, "free 2-hour window, deadline in 3 days").
+- If no free time exists before a goal's target date, the planner says so instead of suggesting an overlapping block.
+- Given the same calendar, goals and time, the planner always suggests the same blocks.
 - If the calendar is not connected or the token has expired, the user is asked to reconnect and no suggestions are made from stale data.
 
 ### US-3: Approval queue
 
-> As a user who wants to stay in control, I want every change the agent proposes to wait in a queue until I approve or reject it, so that nothing happens to my calendar without my consent.
+> As a user who wants to stay in control, I want every change the planner proposes to wait in a queue until I approve or reject it, so that nothing happens to my calendar without my consent.
 
 **Acceptance criteria**
 
-- Every change the agent proposes goes into the approval queue with status **pending**. The agent has no path to apply a change directly.
-- The queue shows each pending item's goal, proposed time and the agent's reason.
+- Every change the planner proposes goes into the approval queue with status **pending**. The planner has no path to apply a change directly.
+- The queue shows each pending item's goal, proposed time and the planner's reason.
 - The user can approve or reject each item on its own.
 - An approved or rejected item leaves the pending list, and its final status and decision time are kept.
 - In Version 1 (read-only calendar), approving an item records the decision but does not write to Google Calendar.
@@ -93,12 +98,12 @@ Users set goals and connect their calendar. A user can invite **coaches** (a men
 
 ### US-5: Audit log
 
-> As a user who cares about privacy, I want to see a log of what the agent read, what it suggested and what I decided, so that I can trust what it does with my data.
+> As a user who cares about privacy, I want to see a log of what the planner read, what it suggested and what I decided, so that I can trust what it does with my data.
 
 **Acceptance criteria**
 
-- Each time the agent reads data, the log records the source (for example Google Calendar), the time range read and a timestamp.
-- Each suggestion the agent makes is logged with its content and timestamp.
+- Each time the planner reads data, the log records the source (for example Google Calendar), the time range read and a timestamp.
+- Each suggestion the planner makes is logged with its content and timestamp.
 - Each user decision (approve or reject) is logged with the item it applies to and a timestamp.
 - In Version 2, each calendar write is logged with the event it created.
 - Log entries are shown newest first, and the user can filter by type (read, suggestion, decision).
@@ -123,10 +128,10 @@ Users set goals and connect their calendar. A user can invite **coaches** (a men
 
 - Google sign-in with read-only Google Calendar access
 - Goals CRUD (US-1)
-- Agent core built on the Claude Agent SDK, with tools to:
-  - read the calendar
-  - look up goals
-  - suggest time blocks (US-2)
+- Deterministic planner (no language model at runtime) that:
+  - reads busy intervals from the calendar
+  - looks up the user's goals
+  - suggests time blocks in free slots before each goal's target date (US-2)
 - Approval queue (US-3)
 - Audit log (US-5)
 
@@ -144,3 +149,4 @@ Users set goals and connect their calendar. A user can invite **coaches** (a men
 - Shopping
 - Sending email automatically
 - Mobile apps
+- Calling a language model at runtime. An optional LLM planner could be added later behind the planner interface, off by default (see `architecture.md`).
