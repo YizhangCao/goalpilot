@@ -58,6 +58,12 @@ describe("test-writer guard", () => {
       "git status --short",
       "git diff",
       "git log --oneline -5",
+      "npx vitest run --project unit",
+      "npx vitest run --reporter=verbose src/lib/planner/plan.test.ts",
+      'npm test -- src/lib/planner/plan.test.ts -t "no block overlaps"',
+      'npx playwright test --project=chromium -g "core flow"',
+      "git diff --stat main...HEAD",
+      "git diff --name-status main...HEAD -- src",
     ])("allows %s", (command) => {
       expect(isAllowedBashCommand(command)).toBe(true);
     });
@@ -84,6 +90,30 @@ describe("test-writer guard", () => {
       "cat .env",
       "npx vitestrun",
       "",
+    ])("refuses %j", (command) => {
+      expect(isAllowedBashCommand(command)).toBe(false);
+    });
+  });
+
+  describe("refuses test-runner and git flags that write files or load other config", () => {
+    it.each([
+      "npx vitest run --reporter=json --outputFile=src/server/db.ts",
+      "npm test -- --outputFile=src/server/db.ts",
+      "npx vitest run --coverage.enabled --coverage.reportsDirectory=src",
+      "npx vitest run --coverage",
+      "npx vitest run --config evil.config.ts",
+      "npx vitest run -c evil.config.ts",
+      "npx vitest run --root src",
+      "npx vitest run --dir src",
+      "npx vitest run -u",
+      "npx vitest run --update",
+      'npx vitest run -t "x" --outputFile=src/a.ts',
+      "npx playwright test --config evil.config.ts",
+      "npx playwright test --update-snapshots",
+      "npx playwright test --output=src",
+      "npm test --prefix ../other",
+      "git log --output=src/x.ts",
+      "git diff --ext-diff",
     ])("refuses %j", (command) => {
       expect(isAllowedBashCommand(command)).toBe(false);
     });
