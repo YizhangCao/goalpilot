@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const READ_ONLY_TOOLS = ["Read", "Grep", "Glob"];
+
+function loadAgent(name: string) {
+  const path = fileURLToPath(new URL(`./${name}.md`, import.meta.url));
+  const text = readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
+  if (!match) throw new Error(`${name}.md has no frontmatter`);
+  const [, frontmatter, body] = match;
+  const toolsLine = /^tools:\s*(.+)$/m.exec(frontmatter);
+  const tools = toolsLine ? toolsLine[1].split(",").map((tool) => tool.trim()) : [];
+  return { frontmatter, body, tools };
+}
+
+describe("security-reviewer sub-agent", () => {
+  it("has only read-only tools", () => {
+    const { frontmatter, tools } = loadAgent("security-reviewer");
+    expect(frontmatter).toMatch(/^name: security-reviewer$/m);
+    // Without a tools line a sub-agent inherits every tool, including Write and Bash.
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) expect(READ_ONLY_TOOLS).toContain(tool);
+  });
+
+  it("reviews against docs/security.md and the Definition of Done security list", () => {
+    const { body } = loadAgent("security-reviewer");
+    expect(body).toContain("docs/security.md");
+    expect(body).toContain("docs/process/sprint-2.md");
+    expect(body).toMatch(/Definition of Done/);
+  });
+
+  it("reports file, line, severity and a suggested fix for each finding", () => {
+    const { body } = loadAgent("security-reviewer");
+    for (const field of ["File", "Line", "Severity", "Suggested fix"]) {
+      expect(body).toContain(field);
+    }
+  });
+});

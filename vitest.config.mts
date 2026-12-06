@@ -43,6 +43,14 @@ export default defineConfig({
           fileParallelism: false,
         },
       },
+      {
+        // Claude Code sub-agents and their hook scripts.
+        test: {
+          name: "tooling",
+          environment: "node",
+          include: [".claude/**/*.test.ts"],
+        },
+      },
     ],
     coverage: {
       provider: "v8",
