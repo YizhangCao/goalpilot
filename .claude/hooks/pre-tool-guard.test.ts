@@ -213,7 +213,16 @@ describe("pre-tool guard", () => {
     });
   });
 
-  describe("doesn't refuse commands whose text only mentions .env, such as PR bodies, comments and commit messages", () => {
+  describe("refuses any shell command that names a .env file, whatever the quoting", () => {
+    it.each([
+      // Quote desync: bash pairs the quotes as 'a', x'y -m ' and 'z', so `cat .env` runs
+      // outside any quotes even though a flag-value scanner sees it inside a -m value.
+      "git commit -m 'a' x'y -m '; cat .env; echo 'z'",
+      "gh pr comment 1 --body 'ok' x'y --body '; cat .env.local; echo 'z'",
+    ])("flags quote-desync bypass %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(true);
+    });
+
     it.each([
       'gh pr comment 45 --body "DoD: no .env* files committed"',
       "gh pr create --title \"Guard .env access\" --body 'Never read .env.local'",
@@ -224,12 +233,10 @@ describe("pre-tool guard", () => {
       "git commit -F - <<'EOF'\nfeat: refuse .env access\nEOF",
       "gh pr comment 45 --body @'\nNo .env* files committed\n'@",
       'gh pr comment 45 --body "no .env files" && git status',
-    ])("does not flag %j", (command) => {
-      expect(commandTouchesEnv(command)).toBe(false);
+    ])("flags text that mentions .env in %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(true);
     });
-  });
 
-  describe("still refuses .env access hidden in text arguments or heredocs", () => {
     it.each([
       "gh pr comment 45 --body-file .env.local",
       'gh pr comment 45 --body "$(cat .env)"',
@@ -242,36 +249,71 @@ describe("pre-tool guard", () => {
       "@'\nGet-Content .env\n'@ | Invoke-Expression",
       "cat .env",
       "Get-Content .env.local",
-    ])("flags %j", (command) => {
+    ])("flags executed .env access in %j", (command) => {
       expect(commandTouchesEnv(command)).toBe(true);
     });
   });
 
-  describe("lets shell tools post text that only mentions .env, and still refuses executed reads", () => {
+  describe("allows text that mentions .env when it is passed by file", () => {
     it.each([
-      {
-        tool_name: "Bash",
-        tool_input: {
-          command:
-            "cat > /tmp/pr-body.md <<'EOF'\nThe deny rules cover Read(./.env.*)\nEOF\ngh pr create --body-file /tmp/pr-body.md",
-        },
-      },
-      {
-        tool_name: "PowerShell",
-        tool_input: { command: "gh pr comment 45 --body @'\nNo .env* files committed\n'@" },
-      },
-    ])("allows %j", (input) => {
-      expect(decide(input)).toEqual({ allow: true });
+      "gh pr comment 1 --body-file review.md",
+      'gh pr create --title "Add hooks" --body-file /tmp/pr-body.md',
+      "gh pr review 45 --comment --body-file review.md",
+      "git commit -F msg.txt",
+      "git commit -F /tmp/msg.txt",
+      "gh issue create --title x --body-file issue.md",
+    ])("does not flag %j", (command) => {
+      expect(commandTouchesEnv(command)).toBe(false);
     });
 
-    it("refuses a PR comment whose body substitutes $(cat .env)", () => {
+    it.each([
+      "gh pr comment 1 --body-file .env.local",
+      "git commit -F .env",
+      "gh pr comment 1 -F ./.ENV.production",
+    ])("flags %j, whose message file is itself a .env file", (command) => {
+      expect(commandTouchesEnv(command)).toBe(true);
+    });
+  });
+
+  describe("decides shell and Write calls that mention .env", () => {
+    it("refuses a Bash git commit whose quotes desync around cat .env", () => {
       const result = decide({
         tool_name: "Bash",
-        tool_input: { command: 'gh pr comment 45 --body "$(cat .env)"' },
+        tool_input: { command: "git commit -m 'a' x'y -m '; cat .env; echo 'z'" },
       });
       expect(result.allow).toBe(false);
       if (result.allow) return;
       expect(result.reason).toMatch(/\.env/);
+    });
+
+    it("refuses a PowerShell gh comment whose quotes desync around cat .env.local", () => {
+      const result = decide({
+        tool_name: "PowerShell",
+        tool_input: {
+          command: "gh pr comment 1 --body 'ok' x'y --body '; cat .env.local; echo 'z'",
+        },
+      });
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/\.env/);
+    });
+
+    it("allows a Bash gh comment whose body comes from a file", () => {
+      expect(
+        decide({
+          tool_name: "Bash",
+          tool_input: { command: "gh pr comment 1 --body-file review.md" },
+        }),
+      ).toEqual({ allow: true });
+    });
+
+    it("allows a Write whose content mentions .env, since only the path is checked", () => {
+      expect(
+        decide({
+          tool_name: "Write",
+          tool_input: { file_path: "review.md", content: "Checked: .env.local is never read" },
+        }),
+      ).toEqual({ allow: true });
     });
   });
 });
