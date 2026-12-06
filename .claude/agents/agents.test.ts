@@ -38,3 +38,32 @@ describe("security-reviewer sub-agent", () => {
     }
   });
 });
+
+describe("test-writer sub-agent", () => {
+  it("has only the tools it needs to write and run tests", () => {
+    const { frontmatter, tools } = loadAgent("test-writer");
+    expect(frontmatter).toMatch(/^name: test-writer$/m);
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      expect([...READ_ONLY_TOOLS, "Write", "Edit", "Bash"]).toContain(tool);
+    }
+  });
+
+  it("wires the guard as PreToolUse hooks for Write, Edit and Bash", () => {
+    const { frontmatter } = loadAgent("test-writer");
+    const hooks = /^hooks:\n([\s\S]*)$/m.exec(frontmatter)?.[1] ?? "";
+    expect(hooks).toMatch(/^\s+PreToolUse:$/m);
+    const matcher = /matcher:\s*"([^"]+)"/.exec(hooks)?.[1] ?? "";
+    expect(matcher.split("|")).toEqual(
+      expect.arrayContaining(["Write", "Edit", "NotebookEdit", "Bash"]),
+    );
+    expect(hooks).toMatch(/command:.*\.claude\/hooks\/test-writer-guard\.mjs/);
+  });
+
+  it("follows docs/testing.md and leaves the commit to the caller", () => {
+    const { body } = loadAgent("test-writer");
+    expect(body).toContain("docs/testing.md");
+    expect(body).toMatch(/fail/);
+    expect(body).toMatch(/never commit/i);
+  });
+});
