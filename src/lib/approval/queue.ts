@@ -53,7 +53,11 @@ const ALLOWED_TRANSITIONS: Record<SuggestionStatus, readonly SuggestionStatus[]>
   conflict: [],
 };
 
-function transition(item: Suggestion, to: SuggestionStatus, context: TransitionContext): Suggestion {
+function transition(
+  item: Suggestion,
+  to: SuggestionStatus,
+  context: TransitionContext,
+): Suggestion {
   if (!ALLOWED_TRANSITIONS[item.status].includes(to)) {
     throw new InvalidTransitionError(item.status, to);
   }

@@ -42,7 +42,10 @@ export function GoalForm(props: Props) {
       });
 
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string; fields?: FieldErrors };
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          fields?: FieldErrors;
+        };
         setErrors(body.fields ?? {});
         setFormError(body.fields ? null : (body.error ?? "Could not save the goal"));
         return;
@@ -144,7 +147,12 @@ export function GoalForm(props: Props) {
           <label htmlFor={field("status")} className="mb-1 block text-sm font-medium">
             Status
           </label>
-          <select id={field("status")} name="status" defaultValue={goal.status} className={inputClass}>
+          <select
+            id={field("status")}
+            name="status"
+            defaultValue={goal.status}
+            className={inputClass}
+          >
             {GOAL_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {STATUS_LABELS[status]}

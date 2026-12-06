@@ -29,10 +29,10 @@ Users set goals and connect their calendar. A user can invite **coaches** (a men
 
 ## Roles
 
-| Role | Capabilities | Restrictions |
-| --- | --- | --- |
-| **User** | Connects a calendar, manages goals, reads the daily brief, approves or rejects the planner's suggestions, invites a coach. | None. The user owns their data. |
-| **Coach** | Once invited by a user, views that user's goal progress and comments on it. | Never sees calendar contents. Cannot change goals or act on the planner's suggestions. Sees only users who invited them. |
+| Role      | Capabilities                                                                                                               | Restrictions                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **User**  | Connects a calendar, manages goals, reads the daily brief, approves or rejects the planner's suggestions, invites a coach. | None. The user owns their data.                                                                                          |
+| **Coach** | Once invited by a user, views that user's goal progress and comments on it.                                                | Never sees calendar contents. Cannot change goals or act on the planner's suggestions. Sees only users who invited them. |
 
 ## User Stories
 

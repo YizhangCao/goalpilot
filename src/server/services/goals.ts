@@ -25,7 +25,11 @@ export async function createGoal(ownerId: string, input: unknown): Promise<Goal>
 }
 
 /** Returns the updated goal, or null if it doesn't exist for this owner. */
-export async function updateGoal(ownerId: string, id: string, input: unknown): Promise<Goal | null> {
+export async function updateGoal(
+  ownerId: string,
+  id: string,
+  input: unknown,
+): Promise<Goal | null> {
   const owner = ownerIdSchema.parse(ownerId);
   const data = goalUpdateSchema.parse(input);
   const goalId = goalIdSchema.safeParse(id);

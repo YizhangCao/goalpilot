@@ -127,18 +127,20 @@ If any of them fails, fix the problem. If it's unrelated to this issue, stop and
 Closes #<issue>
 
 ## Summary
+
 <two or three sentences on what changed and why>
 
 ## Acceptance criteria → commits
 
-| # | Criterion | Kind | test | feat / docs | refactor |
-| --- | --- | --- | --- | --- | --- |
-| 1 | <criterion> | code | `<hash>` | `<hash>` | `<hash>` or none |
-| 2 | <criterion> | docs-only | n/a | `<hash>` (docs) | none |
+| #   | Criterion   | Kind      | test     | feat / docs     | refactor         |
+| --- | ----------- | --------- | -------- | --------------- | ---------------- |
+| 1   | <criterion> | code      | `<hash>` | `<hash>`        | `<hash>` or none |
+| 2   | <criterion> | docs-only | n/a      | `<hash>` (docs) | none             |
 
 <For each criterion with no feat commit: why, plus each mutation check and the test it failed.>
 
 ## Verification
+
 - [x] `npm run lint`
 - [x] `npm test` (<n> tests, including integration), coverage <lines>% lines / <branches>% branches
 - [x] `npm run build`
@@ -146,6 +148,7 @@ Closes #<issue>
 <If the base isn't the default branch: "Note: the default branch is `<name>`, so merging won't auto-close #<issue>; close it by hand.">
 
 ## AI disclosure
+
 - **AI-generated:** about <n>% of the code, tests and docs in this PR. <Say how this was estimated, for example "all code written by Claude Code; the user approved the plan and asked for one change to X".>
 - **Tool:** Claude Code (<model>), using the `/add-feature` skill v2.
 - **Human review:** <who approved the plan, who reviewed the diff and what they changed>. Don't assume a separate reviewer: if the user reviews and merges their own PRs, say that.

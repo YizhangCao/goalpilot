@@ -63,7 +63,9 @@ describe("GoalList", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<GoalList goals={goals} />);
 
-    await userEvent.setup().click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
+    await userEvent
+      .setup()
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
 
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('"Finish thesis"'));
     expect(fetchMock).not.toHaveBeenCalled();
@@ -74,7 +76,9 @@ describe("GoalList", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<GoalList goals={goals} />);
 
-    await userEvent.setup().click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
+    await userEvent
+      .setup()
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith(`/api/goals/${goals[0].id}`, { method: "DELETE" });
@@ -85,7 +89,9 @@ describe("GoalList", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<GoalList goals={goals} />);
 
-    await userEvent.setup().click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
+    await userEvent
+      .setup()
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Could not delete the goal");
     expect(refresh).not.toHaveBeenCalled();

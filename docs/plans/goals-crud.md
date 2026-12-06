@@ -1,9 +1,11 @@
 # Plan: Goals CRUD (US-1, before sign-in exists)
 
 ## Context
+
 The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/server/`. US-1 needs goals stored in Postgres, scoped to an owner, and exposed through API routes and a simple `/goals` page. Auth.js isn't wired up yet, so each goal stores an `ownerId` string that will later point at the Auth.js `User`. Each step follows the strict TDD rule in `docs/testing.md`: a `test:` commit with the failing test, then a `feat:` commit with the code. Step 1 is tooling only, so it gets one `chore:` commit.
 
 ## Decisions (defaults; change any before approving)
+
 - **Where `ownerId` comes from before auth exists:** a stub `getCurrentOwnerId()` in `src/server/auth.ts` that reads `DEV_OWNER_ID` from the environment (checked by zod) and **throws when `NODE_ENV === "production"`**. The routes never read an owner ID from the request. Auth.js later replaces only the body of this function.
 - **Progress:** `progress` is a whole number from 0 to 100, plus a `status` enum (`not_started | in_progress | done`).
 - **Test database:** a separate Postgres given by `TEST_DATABASE_URL` (a Neon branch or local). You set the real values; I only add the variable names to `.env.example`.
@@ -12,6 +14,7 @@ The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/s
 ## Steps
 
 ### 1. `chore: set up prisma, zod and vitest with the Goal model`
+
 - **Packages:** install `prisma`, `@prisma/client`, `@prisma/adapter-pg`, `zod`, `server-only`, `vitest`, `@vitest/coverage-v8` and `vite-tsconfig-paths`. Pin exact versions.
 - **`prisma/schema.prisma`:** the generator outputs to `src/generated/prisma`, which is gitignored. Models:
   - `enum GoalStatus { not_started in_progress done }`
@@ -28,6 +31,7 @@ The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/s
 - **`.gitignore`:** add `!.env.example` and `src/generated`. `.env.example` lists the variable names only.
 
 ### 2. Goal zod schemas (`src/lib/schemas/goal.ts`)
+
 - **Red:** `src/lib/schemas/goal.test.ts` covers:
   - The title is required: empty or whitespace-only titles are rejected, and titles are trimmed. Length is capped at 200.
   - `targetDate` must be a valid date: an ISO string becomes a `Date`, and garbage is rejected.
@@ -38,6 +42,7 @@ The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/s
 - **Green:** export `goalCreateSchema`, `goalUpdateSchema`, `goalIdSchema` and the inferred types.
 
 ### 3. Goals service (`src/server/services/goals.ts`)
+
 - **Red:** `src/server/services/goals.int.test.ts` runs against the test database, and each test starts by truncating `Goal`. It covers:
   - Create, then list, returns goals sorted by `targetDate` ascending.
   - Creating with invalid input throws a validation error.
@@ -50,6 +55,7 @@ The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/s
 - The audit log isn't involved: it covers agent actions, and the agent doesn't exist yet.
 
 ### 4. API routes
+
 - **Files:**
   - `src/app/api/goals/route.ts`: `GET` returns the list; `POST` returns 201 with the created goal.
   - `src/app/api/goals/[id]/route.ts`: `PATCH` returns 200; `DELETE` returns 204. Both use `ctx: RouteContext<'/api/goals/[id]'>` and `await ctx.params`, as the installed Next 16 docs describe.
@@ -65,6 +71,7 @@ The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/s
 - **Green:** the handlers.
 
 ### 5. `/goals` page
+
 - **Files:**
   - `src/app/goals/page.tsx`: a Server Component that loads goals by calling `listGoals(await getCurrentOwnerId())` directly (no HTTP call to its own API), wrapped in `<Suspense>` because `cacheComponents` is on.
   - `src/components/goal-form.tsx` (client): title, description, date and progress; it POSTs to `/api/goals`, then calls `router.refresh()`.
@@ -77,9 +84,11 @@ The repo is still the create-next-app scaffold: no Prisma, zod, Vitest or `src/s
 - **Commits:** red is the spec; green is the page and components. If unit coverage drops below 70% because of the components, add focused tests there.
 
 ## Critical files
+
 `prisma/schema.prisma`, `prisma.config.ts`, `src/server/{env,db,auth}.ts`, `src/lib/schemas/goal.ts`, `src/server/services/goals.ts`, `src/app/api/goals/route.ts`, `src/app/api/goals/[id]/route.ts`, `src/app/goals/page.tsx`, `src/components/goal-{form,list}.tsx`, `vitest.config.ts`, `playwright.config.ts`.
 
 ## Verification
+
 - After each green commit: `npm run lint`, `npm test`, `npm run build`.
 - At the end:
   - `npm run test:coverage` meets the 70% threshold.

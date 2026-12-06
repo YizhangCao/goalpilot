@@ -6,10 +6,10 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Real values live only in local, gitignored files. Never commit them.
 
-| File | Variable | What it is |
-| --- | --- | --- |
-| `.env.local` | `DATABASE_URL` | Postgres (Neon) connection string for development |
-| `.env.local` | `DEV_OWNER_ID` | Optional. The owner of all goals until Auth.js is wired up (defaults to `dev-user`; refused in production) |
+| File              | Variable            | What it is                                                                                                                                           |
+| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.env.local`      | `DATABASE_URL`      | Postgres (Neon) connection string for development                                                                                                    |
+| `.env.local`      | `DEV_OWNER_ID`      | Optional. The owner of all goals until Auth.js is wired up (defaults to `dev-user`; refused in production)                                           |
 | `.env.test.local` | `TEST_DATABASE_URL` | A **separate** database (e.g. a Neon `test` branch). Integration and E2E tests wipe it. Next.js skips `.env.local` in test mode, so it must go here. |
 
 ### Commands

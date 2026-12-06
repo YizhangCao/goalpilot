@@ -93,20 +93,40 @@ describe("approval queue", () => {
 
     it("approving records the actor and the time", () => {
       expect(approve(newSuggestion(), user).transitions).toEqual([
-        { from: "pending", to: "approved", actorId: "user-1", at: new Date("2026-11-21T09:00:00Z") },
+        {
+          from: "pending",
+          to: "approved",
+          actorId: "user-1",
+          at: new Date("2026-11-21T09:00:00Z"),
+        },
       ]);
     });
 
     it("rejecting records the actor and the time", () => {
       expect(reject(newSuggestion(), user).transitions).toEqual([
-        { from: "pending", to: "rejected", actorId: "user-1", at: new Date("2026-11-21T09:00:00Z") },
+        {
+          from: "pending",
+          to: "rejected",
+          actorId: "user-1",
+          at: new Date("2026-11-21T09:00:00Z"),
+        },
       ]);
     });
 
     it("executing appends to the history instead of replacing it", () => {
       expect(execute(approve(newSuggestion(), user), later).transitions).toEqual([
-        { from: "pending", to: "approved", actorId: "user-1", at: new Date("2026-11-21T09:00:00Z") },
-        { from: "approved", to: "executed", actorId: "server", at: new Date("2026-11-21T09:05:00Z") },
+        {
+          from: "pending",
+          to: "approved",
+          actorId: "user-1",
+          at: new Date("2026-11-21T09:00:00Z"),
+        },
+        {
+          from: "approved",
+          to: "executed",
+          actorId: "server",
+          at: new Date("2026-11-21T09:05:00Z"),
+        },
       ]);
     });
 
@@ -126,7 +146,12 @@ describe("approval queue", () => {
 
     it("marking a conflict records the actor and the time", () => {
       expect(markConflict(newSuggestion(), later).transitions).toEqual([
-        { from: "pending", to: "conflict", actorId: "server", at: new Date("2026-11-21T09:05:00Z") },
+        {
+          from: "pending",
+          to: "conflict",
+          actorId: "server",
+          at: new Date("2026-11-21T09:05:00Z"),
+        },
       ]);
     });
 
@@ -135,7 +160,12 @@ describe("approval queue", () => {
 
       expect(() => markConflict(item, later)).toThrow(InvalidTransitionError);
       expect(item.transitions).toEqual([
-        { from: "pending", to: "approved", actorId: "user-1", at: new Date("2026-11-21T09:00:00Z") },
+        {
+          from: "pending",
+          to: "approved",
+          actorId: "user-1",
+          at: new Date("2026-11-21T09:00:00Z"),
+        },
       ]);
     });
   });

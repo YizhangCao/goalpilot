@@ -14,7 +14,10 @@ export const agentSuggestionSchema = z
     end: dateTime,
     reason: z.string().trim().min(1, "Reason is required").max(280),
   })
-  .refine((value) => value.start < value.end, { message: "start must be before end", path: ["end"] });
+  .refine((value) => value.start < value.end, {
+    message: "start must be before end",
+    path: ["end"],
+  });
 
 export type AgentSuggestionInput = z.input<typeof agentSuggestionSchema>;
 export type AgentSuggestion = z.output<typeof agentSuggestionSchema>;
@@ -28,8 +31,7 @@ export interface OwnGoal {
 export type SuggestionCheckError = "unknown_goal" | "after_target_date";
 
 export type SuggestionCheckResult =
-  | { success: true; data: AgentSuggestion }
-  | { success: false; error: SuggestionCheckError };
+  { success: true; data: AgentSuggestion } | { success: false; error: SuggestionCheckError };
 
 /**
  * Re-checks a parsed suggestion against the session user's own goals.

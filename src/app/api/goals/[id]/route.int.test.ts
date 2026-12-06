@@ -64,7 +64,9 @@ describe("PATCH /api/goals/[id]", () => {
     const res = await PATCH(patch(goalId, { title: "Hijacked" }), ctx(goalId));
 
     expect(res.status).toBe(404);
-    expect((await db.goal.findUniqueOrThrow({ where: { id: goalId } })).title).toBe("Apply to jobs");
+    expect((await db.goal.findUniqueOrThrow({ where: { id: goalId } })).title).toBe(
+      "Apply to jobs",
+    );
   });
 });
 

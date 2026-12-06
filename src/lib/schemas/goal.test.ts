@@ -12,15 +12,19 @@ describe("goalCreateSchema", () => {
   });
 
   it("accepts an ISO datetime and a Date object", () => {
-    expect(goalCreateSchema.parse({ ...valid, targetDate: "2026-12-15T09:30:00Z" }).targetDate.toISOString()).toBe(
-      "2026-12-15T09:30:00.000Z",
-    );
+    expect(
+      goalCreateSchema
+        .parse({ ...valid, targetDate: "2026-12-15T09:30:00Z" })
+        .targetDate.toISOString(),
+    ).toBe("2026-12-15T09:30:00.000Z");
     const date = new Date("2026-12-15T00:00:00Z");
     expect(goalCreateSchema.parse({ ...valid, targetDate: date }).targetDate).toEqual(date);
   });
 
   it("trims the title", () => {
-    expect(goalCreateSchema.parse({ ...valid, title: "  Apply to jobs  " }).title).toBe("Apply to jobs");
+    expect(goalCreateSchema.parse({ ...valid, title: "  Apply to jobs  " }).title).toBe(
+      "Apply to jobs",
+    );
   });
 
   it.each([undefined, "", "   "])("rejects a missing or blank title (%j)", (title) => {
@@ -31,15 +35,20 @@ describe("goalCreateSchema", () => {
     expect(goalCreateSchema.safeParse({ ...valid, title: "x".repeat(201) }).success).toBe(false);
   });
 
-  it.each([undefined, "", "not a date", "2026-13-40", null, 0])("rejects an invalid target date (%j)", (targetDate) => {
-    expect(goalCreateSchema.safeParse({ ...valid, targetDate }).success).toBe(false);
-  });
+  it.each([undefined, "", "not a date", "2026-13-40", null, 0])(
+    "rejects an invalid target date (%j)",
+    (targetDate) => {
+      expect(goalCreateSchema.safeParse({ ...valid, targetDate }).success).toBe(false);
+    },
+  );
 
   it("makes description optional, turns blank into null and caps it at 2000 characters", () => {
     expect(goalCreateSchema.parse(valid).description).toBeUndefined();
     expect(goalCreateSchema.parse({ ...valid, description: "  " }).description).toBeNull();
     expect(goalCreateSchema.parse({ ...valid, description: " notes " }).description).toBe("notes");
-    expect(goalCreateSchema.safeParse({ ...valid, description: "x".repeat(2001) }).success).toBe(false);
+    expect(goalCreateSchema.safeParse({ ...valid, description: "x".repeat(2001) }).success).toBe(
+      false,
+    );
   });
 
   it("accepts progress as an integer from 0 to 100", () => {

@@ -29,7 +29,11 @@ describe("POST /api/goals", () => {
 
     expect(res.status).toBe(201);
     const goal = await res.json();
-    expect(goal).toMatchObject({ title: "Ship MVP", ownerId: "alice", targetDate: "2026-12-20T00:00:00.000Z" });
+    expect(goal).toMatchObject({
+      title: "Ship MVP",
+      ownerId: "alice",
+      targetDate: "2026-12-20T00:00:00.000Z",
+    });
   });
 
   it("returns 400 with field errors for invalid input", async () => {

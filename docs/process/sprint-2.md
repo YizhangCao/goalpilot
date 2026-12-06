@@ -18,32 +18,32 @@ Points use 1 / 2 / 3 / 5 / 8. All issues below are in the [Sprint 2 milestone](h
 
 ### Yizhang
 
-| # | Issue | Points | Depends on |
-| --- | --- | --- | --- |
-| #17 | CI: Prettier and GitHub Actions pipeline (ESLint, Prettier check, `tsc`, unit and UI tests, integration tests on a Postgres service, Playwright E2E, `npm audit`, Gitleaks) | 5 | none |
-| #18 | CI: CodeQL code scanning | 1 | none |
-| #19 | Claude Code hooks: PreToolUse guard, PostToolUse format and lint, Stop runs tests | 3 | #17 (Prettier) |
-| #20 | Sub-agents: `security-reviewer` and `test-writer` | 2 | none |
-| #21 | Skill: `/review-pr` posts a C.L.E.A.R. review with `gh`, with AI disclosure | 3 | #20 |
-| #15 | Deterministic planner: suggest time blocks from free calendar slots | 5 | none |
-| #23 | Calendar source interface and demo calendar | 3 | #22 (audit rows) |
-| #22 | Audit log: append-only `AuditEvent` service and `/audit` page | 5 | none |
-| #24 | Save planner suggestions to the approval queue | 5 | #15, #23, #22 |
-| #25 | Approval queue UI: approve, reject and conflict re-check | 5 | #24 |
-| #26 | Production deploy with per-visitor demo sessions (signed cookie) | 3 | none |
-| #27 | Worktree-based parallel work, documented | 1 | two independent issues |
+| #   | Issue                                                                                                                                                                       | Points | Depends on             |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------------- |
+| #17 | CI: Prettier and GitHub Actions pipeline (ESLint, Prettier check, `tsc`, unit and UI tests, integration tests on a Postgres service, Playwright E2E, `npm audit`, Gitleaks) | 5      | none                   |
+| #18 | CI: CodeQL code scanning                                                                                                                                                    | 1      | none                   |
+| #19 | Claude Code hooks: PreToolUse guard, PostToolUse format and lint, Stop runs tests                                                                                           | 3      | #17 (Prettier)         |
+| #20 | Sub-agents: `security-reviewer` and `test-writer`                                                                                                                           | 2      | none                   |
+| #21 | Skill: `/review-pr` posts a C.L.E.A.R. review with `gh`, with AI disclosure                                                                                                 | 3      | #20                    |
+| #15 | Deterministic planner: suggest time blocks from free calendar slots                                                                                                         | 5      | none                   |
+| #23 | Calendar source interface and demo calendar                                                                                                                                 | 3      | #22 (audit rows)       |
+| #22 | Audit log: append-only `AuditEvent` service and `/audit` page                                                                                                               | 5      | none                   |
+| #24 | Save planner suggestions to the approval queue                                                                                                                              | 5      | #15, #23, #22          |
+| #25 | Approval queue UI: approve, reject and conflict re-check                                                                                                                    | 5      | #24                    |
+| #26 | Production deploy with per-visitor demo sessions (signed cookie)                                                                                                            | 3      | none                   |
+| #27 | Worktree-based parallel work, documented                                                                                                                                    | 1      | two independent issues |
 
 **Yizhang total: 41 points.** That is still well above Sprint 1's output (two small features and a skill), so the milestone burn-down is checked every day. The first to slip would be #27's write-up and the stretch items, not the core flow (#15 → #23 → #22 → #24 → #25).
 
 ### Yikang (joins later, unassigned)
 
-| # | Issue | Points | Depends on |
-| --- | --- | --- | --- |
-| #28 | ICS file import as a calendar source | 5 | #23 |
-| #29 | Coach access: invite, accept, revoke and view goals (enforced in the data layer) | 5 | #26 (per-visitor identity) |
-| #30 | Coach comments on goals | 3 | #29 |
-| #31 | C.L.E.A.R. review of a Sprint 2 PR with `/review-pr` | 1 | #21 |
-| #10 | Goal form shows raw zod messages for invalid progress (`good first issue`) | 1 | none |
+| #   | Issue                                                                            | Points | Depends on                 |
+| --- | -------------------------------------------------------------------------------- | ------ | -------------------------- |
+| #28 | ICS file import as a calendar source                                             | 5      | #23                        |
+| #29 | Coach access: invite, accept, revoke and view goals (enforced in the data layer) | 5      | #26 (per-visitor identity) |
+| #30 | Coach comments on goals                                                          | 3      | #29                        |
+| #31 | C.L.E.A.R. review of a Sprint 2 PR with `/review-pr`                             | 1      | #21                        |
+| #10 | Goal form shows raw zod messages for invalid progress (`good first issue`)       | 1      | none                       |
 
 **Yikang total: 15 points.** ICS import moved here from Yizhang's list on Dec 5 to balance the split.
 
@@ -83,8 +83,8 @@ An issue is done when all of these hold:
 
 One short entry per working day: done since the last entry, next, blockers. Entries are added on the day; none are written in advance.
 
-| Date | Who | Done | Next | Blockers |
-| --- | --- | --- | --- | --- |
+| Date  | Who     | Done                                                                                                                                                                                                                             | Next                                     | Blockers                                                  |
+| ----- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------- |
 | Dec 5 | Yizhang | Replaced the in-app LLM agent with a deterministic planner in the docs (PR #16, issue #15). Mapped P3 requirements against `main`; wrote `sprint-1.md` and this plan; created the Sprint 2 milestone, labels and issues #17–#33. | #17 CI pipeline, then the worktree pair. | No model API tokens, so all AI review runs locally (#21). |
 
 ## Retrospective

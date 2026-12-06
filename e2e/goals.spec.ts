@@ -53,7 +53,10 @@ test("create, list, edit and delete goals", async ({ page }) => {
 
   // Moving the date past the other goal re-sorts the list.
   await updated.getByRole("button", { name: "Edit" }).click();
-  await updated.getByRole("form", { name: "Edit goal" }).getByLabel("Target date").fill("2027-02-01");
+  await updated
+    .getByRole("form", { name: "Edit goal" })
+    .getByLabel("Target date")
+    .fill("2027-02-01");
   await updated.getByRole("button", { name: "Save" }).click();
   await expect(goals.nth(0)).toContainText("Later goal");
   await expect(goals.nth(1)).toContainText("Sooner goal (v2)");

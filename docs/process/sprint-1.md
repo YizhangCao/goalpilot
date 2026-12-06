@@ -19,14 +19,14 @@ There was no written sprint plan. Issues #4 and #5 were created on Dec 1 and clo
 
 All work landed on two days: 1 commit on Nov 30 and 31 commits on Dec 1. Nothing was committed from Dec 2 to Dec 4.
 
-| Date | PR | What | Evidence |
-| --- | --- | --- | --- |
-| Nov 30 → Dec 1 | #6 | `/add-feature` skill v1 | `.claude/skills/add-feature/` |
-| Dec 1 | #7 (issue #4) | Approval queue: flag a suggestion whose slot is no longer free (`overlapsBusy`, `markConflict`) | 3 test → feat pairs, 2 test-only commits, 1 docs commit |
-| Dec 1 | #8 | `/add-feature` skill v2, revised after the issue #4 run | `versions/v1.md`, `CHANGELOG.md` |
-| Dec 1 | #9 (issue #5) | Validate the suggestion output (zod schema, own-goal and target-date checks, instruction-like text treated as data) | 6 test → feat pairs, 2 test-only commits |
-| Dec 1 | #14 | Playwright MCP server, a browser walkthrough of `/goals`, session exports | `docs/hw5/` |
-| Dec 1 | none | Issues filed from the MCP walkthrough: bug #10, accessibility #11–#13 | GitHub issues |
+| Date           | PR            | What                                                                                                                | Evidence                                                |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Nov 30 → Dec 1 | #6            | `/add-feature` skill v1                                                                                             | `.claude/skills/add-feature/`                           |
+| Dec 1          | #7 (issue #4) | Approval queue: flag a suggestion whose slot is no longer free (`overlapsBusy`, `markConflict`)                     | 3 test → feat pairs, 2 test-only commits, 1 docs commit |
+| Dec 1          | #8            | `/add-feature` skill v2, revised after the issue #4 run                                                             | `versions/v1.md`, `CHANGELOG.md`                        |
+| Dec 1          | #9 (issue #5) | Validate the suggestion output (zod schema, own-goal and target-date checks, instruction-like text treated as data) | 6 test → feat pairs, 2 test-only commits                |
+| Dec 1          | #14           | Playwright MCP server, a browser walkthrough of `/goals`, session exports                                           | `docs/hw5/`                                             |
+| Dec 1          | none          | Issues filed from the MCP walkthrough: bug #10, accessibility #11–#13                                               | GitHub issues                                           |
 
 Not done: no CI, no deploy beyond Vercel preview builds, no persistence for suggestions, no audit log, no calendar input of any kind.
 
