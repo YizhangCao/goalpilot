@@ -56,6 +56,26 @@ The project has two sub-agents in `.claude/agents/`. Each one gets only the tool
 
 The agent never commits or runs commands.
 
+## Hooks
+
+Three hooks in `.claude/settings.json` enforce project rules on every session, whatever the permission mode. Each one is a Node script in `.claude/hooks/`, run as `node "$CLAUDE_PROJECT_DIR/.claude/hooks/<name>.mjs"`, so the same script works whether Claude uses the Bash tool (Git Bash) or the PowerShell tool on Windows, and on Linux. `.claude/hooks/*.test.ts` covers each script and the wiring (`npx vitest run --project tooling`).
+
+| Hook                                                                                       | Script                 | Protects against                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PreToolUse** on Bash, PowerShell, Read, Edit, Write, MultiEdit, NotebookEdit, Grep, Glob | `pre-tool-guard.mjs`   | Secrets entering Claude's context, and shared history being rewritten. It refuses any call that names a `.env*` file in any letter case (`cat .env`, `Get-Content .\.ENV`, a Read of `.env.local`, a Grep or Glob over `.env*`), and any `git push` with `--force`, `-f` (alone or in a cluster like `-uf`), `--force-with-lease` or a `+refspec`, in any part of a chained command. It exits 2 with the reason, which Claude sees. If the hook crashes or gets bad input, it refuses. |
+| **PostToolUse** on Edit, Write, MultiEdit                                                  | `post-edit-format.mjs` | Unformatted or lint-failing code piling up until CI. It runs the repo's own `eslint --fix` (JS and TS files) and then `prettier --write` on the edited file. Anything left over goes back to Claude, which fixes it in the same turn. It skips `.env*` files, `node_modules/`, `.next/` and files outside the repo.                                                                                                                                                                    |
+| **Stop**                                                                                   | `stop-run-tests.mjs`   | Finishing a turn with broken unit tests. It runs `npm run test:unit` (unit project only, 90 s timeout) and **blocks the first stop while unit tests fail**, listing the failing files and up to 10 test names. If Claude stops again (`stop_hook_active`), the stop goes through with a warning that tests are still failing. If the runner crashes or times out, the stop goes through with a warning.                                                                                |
+
+The Stop hook blocks only once on purpose. Our workflow ends turns with a red test committed: the strict-TDD red step, and every pause to ask before a push or to get a plan approved. A hook that always blocked would stop Claude from asking.
+
+The permission deny rules above stay as a second layer. The hooks catch commands the prefix rules miss, such as `git push origin main --force` or `type .env.local`.
+
+### Bypassing a hook in an emergency
+
+- **Stop a run that keeps going:** press Esc to interrupt Claude.
+- **Turn all hooks off:** add `"disableAllHooks": true` to `.claude/settings.local.json` (local and not committed), then remove it when you're done. `/hooks` shows which hooks are active.
+- **Do the blocked thing yourself:** run the command in your own terminal, or with `!` in the Claude Code prompt. The hooks only check Claude's tool calls. Never point Claude at a `.env*` file; tell it the variable names instead.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
