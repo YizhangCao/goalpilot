@@ -30,7 +30,8 @@ export function isTestFilePath(filePath, projectDir) {
   if (relative.toLowerCase().startsWith(".claude/")) return false;
 
   const name = posix.basename(relative);
-  if (name.startsWith(".env")) return false;
+  // Windows paths are case-insensitive, so ".ENV" is the same file as ".env".
+  if (name.toLowerCase().startsWith(".env")) return false;
   return relative.startsWith("e2e/") || /\.test\.tsx?$/.test(name);
 }
 
