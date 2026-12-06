@@ -5,10 +5,80 @@ import { posix } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
-const ALLOWED_COMMANDS =
-  /^(npx vitest run|npm test|npm run test:unit|npm run test:int|npx playwright test|git status|git diff|git log)(\s|$)/;
 // Chaining, pipes, redirects, substitution and new lines could run anything.
 const SHELL_OPERATORS = /[;&|<>`$\r\n]/;
+
+// Only these flags may follow each command. Anything else that starts with "-"
+// is refused, because runner flags such as --outputFile, --coverage.* or
+// --config can write files or load code of the agent's choosing.
+const VITEST_FLAGS = {
+  valued: ["-t", "--testNamePattern"],
+  plain: [/^--project=[\w-]+$/, /^--reporter=(default|verbose|dot)$/, /^--testNamePattern=.+$/],
+  bare: ["--project"],
+};
+const PLAYWRIGHT_FLAGS = {
+  valued: ["-g", "--grep", "--project"],
+  plain: [/^--project=[\w-]+$/, /^--reporter=(list|line|dot)$/, /^--grep=.+$/],
+};
+const GIT_READ_FLAGS = [
+  "--stat",
+  "--name-only",
+  "--name-status",
+  "--cached",
+  "--staged",
+  "--oneline",
+  "--short",
+  "-s",
+  "--branch",
+  "-b",
+  "--",
+];
+const COMMANDS = [
+  { prefix: ["npx", "vitest", "run"], flags: VITEST_FLAGS },
+  { prefix: ["npm", "test"], flags: VITEST_FLAGS, npm: true },
+  { prefix: ["npm", "run", "test:unit"], flags: VITEST_FLAGS, npm: true },
+  { prefix: ["npm", "run", "test:int"], flags: VITEST_FLAGS, npm: true },
+  { prefix: ["npx", "playwright", "test"], flags: PLAYWRIGHT_FLAGS },
+  { prefix: ["git", "status"], flags: { plain: GIT_READ_FLAGS } },
+  { prefix: ["git", "diff"], flags: { plain: GIT_READ_FLAGS } },
+  { prefix: ["git", "log"], flags: { plain: [...GIT_READ_FLAGS, /^-\d+$/] } },
+];
+
+/** Splits a command into words, keeping "quoted" and 'quoted' words whole. */
+function tokenize(command) {
+  return (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((token) =>
+    /^(["']).*\1$/.test(token) ? token.slice(1, -1) : token,
+  );
+}
+
+function matchesFlag(token, patterns = []) {
+  return patterns.some((pattern) =>
+    typeof pattern === "string" ? pattern === token : pattern.test(token),
+  );
+}
+
+function argsAllowed(args, command) {
+  const { valued = [], plain = [], bare = [] } = command.flags;
+  let seenDoubleDash = false;
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (!token.startsWith("-")) continue;
+    // npm passes everything after a single "--" on to the runner.
+    if (command.npm && token === "--" && !seenDoubleDash) {
+      seenDoubleDash = true;
+      continue;
+    }
+    if (valued.includes(token)) {
+      // The value must be a plain word, not another flag.
+      if (i + 1 >= args.length || args[i + 1].startsWith("-")) return false;
+      i++;
+      continue;
+    }
+    if (bare.includes(token) || matchesFlag(token, plain)) continue;
+    return false;
+  }
+  return true;
+}
 
 function toSlashes(path) {
   return path.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -40,8 +110,10 @@ export function isAllowedBashCommand(command) {
   if (typeof command !== "string") return false;
   const trimmed = command.trim();
   if (SHELL_OPERATORS.test(trimmed)) return false;
-  if (/(^|\s)--output(=|\s|$)/.test(trimmed)) return false;
-  return ALLOWED_COMMANDS.test(trimmed);
+  const tokens = tokenize(trimmed);
+  const rule = COMMANDS.find(({ prefix }) => prefix.every((word, i) => tokens[i] === word));
+  if (!rule) return false;
+  return argsAllowed(tokens.slice(rule.prefix.length), rule);
 }
 
 /** Decides one PreToolUse call: `{ allow: true }` or `{ allow: false, reason }`. */
