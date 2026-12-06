@@ -47,6 +47,19 @@ describe("test-writer guard", () => {
     });
   });
 
+  describe("refuses test files under .claude/, which guard the agents themselves", () => {
+    it.each([
+      ".claude/hooks/test-writer-guard.test.ts",
+      ".claude/agents/agents.test.ts",
+      ".claude/hooks/new.test.ts",
+      ".CLAUDE/hooks/test-writer-guard.test.ts",
+      "D:\\code\\goalpilot\\.claude\\agents\\agents.test.ts",
+      "src/../.claude/agents/agents.test.ts",
+    ])("refuses %j", (path) => {
+      expect(isTestFilePath(path, projectDir)).toBe(false);
+    });
+  });
+
   describe("decides on a hook call", () => {
     it("allows Write to a test file", () => {
       const input = { tool_name: "Write", tool_input: { file_path: "src/a.test.ts" } };
