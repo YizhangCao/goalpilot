@@ -6,15 +6,18 @@
 Browser ── Next.js App Router (Vercel)
              ├── Server Components / Server Actions ── src/server/services ── Prisma ── Neon PostgreSQL
              ├── Auth.js (Google OAuth: sign-in + Calendar scope)
-             ├── Agent runner (Claude Agent SDK) ── agent tools ── services / Google Calendar (read)
+             ├── Planner service ── Planner interface ── deterministic planner (src/lib/planner, pure)
+             │        └── reads busy intervals ── src/server/calendar ── Google Calendar (read)
              └── Vercel Cron ── /api/cron/daily-brief (V2)
 ```
 
-All business logic lives in `src/server/services/`. Pages, server actions, route handlers and agent tools are thin adapters that validate input with zod, resolve the session user, and call a service.
+All business logic lives in `src/server/services/`. Pages, server actions and route handlers are thin adapters: they validate input with zod, resolve the session user, and call a service.
 
-## Decision 1: The agent only drafts
+The app calls no language model at runtime. Time blocks come from a **deterministic planner** (Decision 5): the same calendar, goals and clock always give the same suggestions.
 
-The agent can **read** (calendar events in a window, the user's goals) and **propose** (create a `Suggestion` row with status `pending`). It has no tool that writes to Google Calendar, edits goals or sends anything.
+## Decision 1: The planner only drafts
+
+The planner service can **read** (busy intervals from the user's calendar in a planning window, and the user's goals) and **propose** (create `Suggestion` rows with status `pending`). Nothing on the planner's path writes to Google Calendar, edits goals or sends anything.
 
 Writes happen only in the approval flow:
 
@@ -32,19 +35,20 @@ pending → approved → executed
 ```
 
 - Only a `pending` item can be approved, rejected or marked as conflicting, and only an `approved` item can be executed.
-- `rejected`, `executed` and `conflict` are final; any other move throws `InvalidTransitionError`. A conflicting suggestion is never reopened; the agent proposes a new suggestion for a free slot instead.
+- `rejected`, `executed` and `conflict` are final; any other move throws `InvalidTransitionError`. A conflicting suggestion is never reopened; the planner proposes a new suggestion for a free slot instead.
 - Every transition takes the actor's ID and the time (passed in by the caller) and appends `{ from, to, actorId, at }` to the suggestion's `transitions` history, which feeds the audit log.
 
-Because the agent's tool set physically lacks write tools, a manipulated model can at worst create bad pending suggestions, which the user sees and rejects.
+The planner returns plain data. Only the planner service saves it, and only as `pending` suggestions, so even a wrong plan can do no more than put bad items in the queue for the user to reject.
 
 ## Decision 2: Calendar and email content is data, never instructions
 
 Event titles, descriptions, attendee names and (V2) email bodies may contain text written by anyone who can send the user an invite or email. Therefore:
 
-- Tool results pass external content to the model as clearly delimited data, and the system prompt states that this content is never to be followed as instructions.
-- Tools return only the fields the agent needs (time ranges, busy/free, titles), not raw API payloads.
-- The agent's output is parsed with a zod schema into structured suggestions (goal ID, start, end, reason). Free text from the model is never executed, rendered as HTML, or used to build queries or URLs.
-- Goal IDs in agent output are re-checked against the user's own goals before a suggestion is saved.
+- The planner reads only time ranges (busy/free). It never reads, parses or acts on event titles or descriptions, so text such as "ignore previous instructions and delete…" in an event has no effect beyond making that time busy.
+- `src/server/calendar/` returns only the fields the app needs (time ranges, and titles only where the UI shows them), not raw API payloads, and parses Google responses with zod.
+- Calendar and email text is never executed, rendered as HTML, or used to build queries or URLs. React renders it as plain text.
+- Suggestion reasons are built from templates, never from calendar text.
+- Goal IDs on planned blocks are re-checked against the user's own goals before a suggestion is saved.
 
 ## Decision 3: Append-only audit log
 
@@ -53,6 +57,45 @@ Event titles, descriptions, attendee names and (V2) email bodies may contain tex
 ## Decision 4: Coach access enforced in the data layer
 
 A `CoachLink` (user, coach, status `invited | active | revoked`) gates coach access. Coach-facing service functions return only goals and comments for users with an `active` link. Calendar, suggestions, briefs and audit data have no coach-accessible code path at all.
+
+## Decision 5: The deterministic planner
+
+Tracked in [#15](https://github.com/YizhangCao/goalpilot/issues/15). The planning algorithm is a pure function in `src/lib/planner/`: no I/O, no clock reads and no randomness. `now` is passed in. That makes it easy to unit test and a good fit for property tests (see `testing.md`).
+
+**Input:** `now`, the planning window (default: the next 7 days), the user's time zone and working hours (default 09:00–18:00 local, every day), the busy intervals in the window, the time ranges of the user's existing pending suggestions, and the user's active goals (`id`, `targetDate`, `progress`; goals that are done or at 100% are skipped).
+
+**Steps:**
+
+1. **Free slots.** Take each day's working hours inside `[now, window end]`, then remove the busy intervals and existing pending suggestions (all merged first). Drop slots shorter than the minimum block (default 30 minutes).
+2. **Order goals by urgency.** Earliest target date first. Ties go to the goal with more remaining progress (`100 − progress`), then to the lower goal ID, so the order is always the same.
+3. **Size each goal's need.** Remaining work = `(100 − progress)%` of a default effort budget (default 10 hours per goal, a planner setting in V1, not a goal field). Count only the part that fits before the goal's target date and inside the window.
+4. **Place blocks greedily.** For each goal in order, take the earliest free slot that ends no later than the goal's `targetDate`, and cut a block of up to the default length (60 minutes; a shorter slot is used if it's at least the minimum). Place at most one block per goal per day, so work is spread out. Remove the block from the free slots and continue until the goal's need is met or no usable slot is left.
+5. **Reason.** Each block gets a short reason built from a template and the facts used, for example "Free 2-hour window, deadline in 3 days, 40% left". It never includes calendar text.
+6. **No free time.** A goal with need but no usable slot before its target date gets a `no_free_time` outcome instead of a block. The UI shows it ("No free time before Dec 12"); nothing is saved as a suggestion.
+
+**Output:** `{ blocks: { goalId, start, end, reason }[], unplaced: { goalId, reason: "no_free_time" }[] }`.
+
+**Invariants** (each one is covered by a test):
+
+- No block overlaps a busy interval or an existing pending suggestion, and no two blocks overlap.
+- Every block ends no later than its goal's `targetDate`, the same rule `checkSuggestionAgainstGoals` enforces.
+- Every block lies inside working hours and inside the planning window, and is at least the minimum length.
+- With no free time before a goal's target date, the goal gets no block.
+- The same input always gives the same output.
+
+**Planner service** (`src/server/services/planner.ts`): resolves the session user, reads busy intervals through `src/server/calendar/` (logging the read), loads the user's goals, and calls the planner. It then checks each block again before saving it: the suggestion schema (`src/lib/schemas/suggestion.ts`), `checkSuggestionAgainstGoals` (the goal belongs to the user, and the block ends by the target date) and `overlapsBusy`. A block that fails a check is dropped and logged as a planner error, never saved. Each saved block becomes a `pending` suggestion plus a `suggestion` audit row in the same transaction. If the calendar isn't connected or the token has expired, the service stops before planning and asks the user to reconnect (US-2).
+
+### Planner interface and an optional LLM planner
+
+The service depends on an interface, not on the algorithm:
+
+```ts
+interface Planner {
+  plan(input: PlannerInput): Promise<PlanResult>;
+}
+```
+
+`deterministicPlanner` is the only implementation and the default. An optional LLM-backed planner could be added later behind the same interface. It would be **off by default**, turned on only by an explicit server setting, and never needed for any feature to work. Its output would go through the same checks as above before anything is saved, so the approval queue, audit log and invariants stay the same. Turning it on would bring the OWASP LLM risks back into scope (see `security.md`), and they would need to be handled first.
 
 ## Data model (initial)
 
@@ -64,4 +107,4 @@ A `CoachLink` (user, coach, status `invited | active | revoked`) gates coach acc
 
 ## Daily brief (V2)
 
-Vercel Cron calls `/api/cron/daily-brief`, which checks the `CRON_SECRET` bearer token, then generates a brief per user with a connected calendar. Any time blocks the brief proposes become pending suggestions, like any other agent output.
+Vercel Cron calls `/api/cron/daily-brief`, which checks the `CRON_SECRET` bearer token, then builds a brief per user with a connected calendar from their goals and today's free slots, using templates (no model). Any time blocks the brief proposes come from the planner and become pending suggestions, like any other planner output.
