@@ -6,9 +6,9 @@ author:
 lang: en-US
 ucb-doctype: report
 bibliography: references.bib
-csl: csl/chicago-author-date.csl
+csl: csl/ieee.csl
 link-citations: true
-toc: true
+toc: false
 toc-title: Contents
 toc-depth: 2
 number-sections: true
@@ -25,7 +25,7 @@ format:
     colorlinks: true
     include-in-header:
     - tex/ucb-base.tex
-    - tex/ucb-report.tex
+    - tex/ieee-headings.tex
     keep-tex: false
   html:
     toc: true

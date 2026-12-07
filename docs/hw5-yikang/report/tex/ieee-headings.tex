@@ -1,0 +1,18 @@
+% ieee-headings.tex -- IEEE-style heading hierarchy on top of the report layout.
+% Sections: Roman numerals, small caps, centred ("I. What I built").
+% Subsections: capital letters, italic, flush left ("A. Title").
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+\renewcommand*{\sectionformat}{\thesection.\enskip}
+\renewcommand*{\subsectionformat}{\thesubsection.\enskip}
+\setkomafont{section}{\normalfont\large\scshape}
+\setkomafont{subsection}{\normalfont\itshape}
+\RedeclareSectionCommand[beforeskip=2ex plus .5ex,afterskip=1.2ex]{section}
+% Centre section headings only; KOMA passes the level name as #1.
+\renewcommand*{\sectionlinesformat}[4]{%
+  \Ifstr{#1}{section}{\centering#3#4}{\hskip#2#3#4}}
+% Drop the 2em gap KOMA puts above an in-page title.
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\@maketitle}{\null\vskip 2em}{}{}{}
+\makeatother
