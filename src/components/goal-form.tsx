@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { GOAL_STATUSES } from "@/lib/schemas/goal";
 import { STATUS_LABELS, type GoalView } from "./goal-view";
 
@@ -19,6 +19,13 @@ export function GoalForm(props: Props) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const goal = props.mode === "edit" ? props.goal : undefined;
+  const titleRef = useRef<HTMLInputElement>(null);
+  const isEdit = props.mode === "edit";
+
+  // The edit form replaces the Edit button that had focus, so take focus with it.
+  useEffect(() => {
+    if (isEdit) titleRef.current?.focus();
+  }, [isEdit]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,6 +87,7 @@ export function GoalForm(props: Props) {
           Title
         </label>
         <input
+          ref={titleRef}
           id={field("title")}
           name="title"
           defaultValue={goal?.title}
