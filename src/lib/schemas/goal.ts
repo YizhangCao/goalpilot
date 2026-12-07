@@ -20,7 +20,8 @@ const description = z
   .transform((value) => (value === "" ? null : value))
   .nullable();
 
-const progress = z.number().int().min(0).max(100);
+const progressRange = "Progress must be between 0 and 100";
+const progress = z.number().int().min(0, progressRange).max(100, progressRange);
 const status = z.enum(GOAL_STATUSES);
 
 /** Input for creating a goal. Unknown keys (e.g. ownerId) are stripped. */
