@@ -41,4 +41,25 @@ describe("/review-pr skill", () => {
       expect(paragraph).toMatch(source);
     }
   });
+
+  it("follows C.L.E.A.R. (Context, Logic, Edge cases, Architecture and security, Readability and tests) and marks each finding with file, line and blocking or non-blocking", () => {
+    const { body } = loadSkill();
+    const headings = body.split("\n").filter((line) => /^#{1,6}\s/.test(line));
+    const steps = [
+      "Context",
+      "Logic",
+      "Edge cases",
+      "Architecture and security",
+      "Readability and tests",
+    ];
+    const positions = steps.map((step) => headings.findIndex((heading) => heading.includes(step)));
+    const missing = steps.filter((_, i) => positions[i] === -1);
+    expect(missing).toEqual([]);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(body).toContain("security-reviewer");
+    for (const field of ["File", "Line", "non-blocking"]) {
+      expect(body).toContain(field);
+    }
+    expect(body).toMatch(/(?<!non-)\bblocking\b/);
+  });
 });
