@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { goalCreateSchema, goalIdSchema, goalUpdateSchema } from "./goal";
 
 const valid = { title: "Finish thesis draft", targetDate: "2026-12-15" };
@@ -91,6 +92,26 @@ describe("goalUpdateSchema", () => {
   it("rejects an empty update, including one with only unknown keys", () => {
     expect(goalUpdateSchema.safeParse({}).success).toBe(false);
     expect(goalUpdateSchema.safeParse({ ownerId: "x" }).success).toBe(false);
+  });
+});
+
+describe("goal error messages", () => {
+  const schemas = [
+    ["goalCreateSchema", (input: object) => goalCreateSchema.safeParse({ ...valid, ...input })],
+    ["goalUpdateSchema", (input: object) => goalUpdateSchema.safeParse(input)],
+  ] as const;
+
+  function fieldErrors(result: ReturnType<(typeof schemas)[number][1]>) {
+    if (result.success) throw new Error("expected the input to be rejected");
+    return z.flattenError(result.error).fieldErrors as Record<string, string[] | undefined>;
+  }
+
+  describe.each(schemas)("%s", (_name, parse) => {
+    it.each([-1, 101, 150])("shows a plain message for progress outside 0–100 (%j)", (progress) => {
+      expect(fieldErrors(parse({ progress })).progress).toEqual([
+        "Progress must be between 0 and 100",
+      ]);
+    });
   });
 });
 
