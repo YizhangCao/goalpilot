@@ -56,6 +56,20 @@ The project has two sub-agents in `.claude/agents/`. Each one gets only the tool
 
 The agent never commits or runs commands.
 
+## Skills
+
+The project's skills live in `.claude/skills/`. Each has a `SKILL.md` and a test next to it that checks the rules it must keep.
+
+### `/add-feature <issue>`
+
+**When:** to build a feature issue end to end. It reads the issue, explores read-only, waits for the plan to be approved, then runs one red → green → refactor cycle per acceptance criterion and opens the PR. Version history: `.claude/skills/add-feature/CHANGELOG.md`.
+
+### `/review-pr <pr>`
+
+**When:** on every PR before it merges (Definition of Done: "Reviewed with `/review-pr` (C.L.E.A.R.)"). Only the user can start it (`disable-model-invocation: true`), because it posts to GitHub.
+
+**How:** it reads the PR, its diff, CI and the linked issue with `gh`, and checks each acceptance criterion against the diff. Then it reviews in C.L.E.A.R. order: **C**ontext, **L**ogic, **E**dge cases, **A**rchitecture and security (handing the diff to `security-reviewer` when the PR touches auth, data, the planner, calendar input, the audit log or dependencies), and **R**eadability and tests. Each finding has a file, a line and a **blocking** or **non-blocking** mark. The draft goes to a file outside the repo and is shown to the user, and nothing is posted until they approve it. It then runs `gh pr review <n> --request-changes --body-file <file>` if anything is blocking, otherwise `--comment`. On your own PR, where GitHub refuses `--request-changes`, it uses `--comment` with the blocking count in the verdict. The posted review starts with an AI disclosure line. It never approves or merges. `.claude/skills/review-pr/review-pr.test.ts` checks these rules.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
