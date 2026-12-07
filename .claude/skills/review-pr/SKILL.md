@@ -64,8 +64,38 @@ Every finding needs a real file and line that you have read. If you aren't sure,
 ## 3. Show the draft, then wait
 
 1. Write the review to a Markdown file **outside the repo** with the Write tool: the session scratchpad if there is one, otherwise the OS temp folder, named `review-pr-$ARGUMENTS.md`. Never commit it.
-2. The review has: a one-line verdict, the criteria table from step 1, the findings grouped by C.L.E.A.R. step (blocking first), "Pre-existing" if any, and what you checked and found fine.
+2. Follow the review template below. The AI disclosure is always the review's first line, before the verdict, and names the person who approved the draft.
 3. Show the user the full draft and the exact `gh` command you will run. Then stop and **wait for the user to approve.** If they ask for changes, edit the file and show it again. Don't post anything until they say to.
+
+### Review template
+
+```markdown
+AI-assisted review: drafted by Claude Code (<model>) with /review-pr and approved by <person> before posting.
+
+**Verdict:** <one line>. Blocking findings: <n>. Non-blocking: <n>.
+
+## Acceptance criteria
+
+| #   | Criterion | Status                     | Where                 |
+| --- | --------- | -------------------------- | --------------------- |
+| 1   | <quoted>  | met / partly met / not met | `<file>:<line>`, test |
+
+## Findings
+
+### C: Context
+
+<findings, blocking first, or "None">
+
+<… L, E, A, R in the same way …>
+
+## Pre-existing
+
+<one line each, or leave the section out>
+
+## Checked and fine
+
+<short list>
+```
 
 ## 4. Post with `gh pr review`
 
