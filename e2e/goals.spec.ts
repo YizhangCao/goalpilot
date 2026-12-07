@@ -65,6 +65,15 @@ test("create, list, edit and delete goals", async ({ page }) => {
   await expect(goals.nth(0)).toContainText("Later goal");
   await expect(goals.nth(1)).toContainText("Sooner goal (v2)");
 
+  // A failed Save keeps the edit form open and focus off <body> (#11).
+  await updated.getByRole("button", { name: "Edit" }).click();
+  const failing = updated.getByRole("form", { name: "Edit goal" });
+  await failing.getByLabel("Title").fill("");
+  await failing.getByRole("button", { name: "Save" }).click();
+  await expect(failing.getByText("Title is required")).toBeVisible();
+  await expect(page.locator("body")).not.toBeFocused();
+  await failing.getByRole("button", { name: "Cancel" }).click();
+
   // Dismissing the confirmation keeps the goal; accepting deletes it.
   const later = goals.filter({ hasText: "Later goal" });
   page.once("dialog", (dialog) => dialog.dismiss());

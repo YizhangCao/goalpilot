@@ -129,6 +129,21 @@ describe("GoalForm (edit)", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it("stays open and keeps focus off <body> after a failed Save", async () => {
+    mockFetch(400, { error: "Invalid goal", fields: { title: ["Title is required"] } });
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<GoalForm mode="edit" goal={goal} onDone={onDone} />);
+
+    await user.clear(screen.getByLabelText("Title"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Title is required")).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByRole("form", { name: "Edit goal" })).toBeInTheDocument();
+    expect(document.body).not.toHaveFocus();
+  });
+
   it("Cancel calls onDone without saving", async () => {
     const fetchMock = mockFetch(200, goal);
     const onDone = vi.fn();
