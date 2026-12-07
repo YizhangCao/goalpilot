@@ -77,6 +77,20 @@ describe("GoalList", () => {
     },
   );
 
+  it("moves focus to the goal's Edit button after a successful Save", async () => {
+    mockFetch(200, { ...goals[0], progress: 50 });
+    const user = userEvent.setup();
+    render(<GoalList goals={goals} />);
+
+    await user.click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
+    const form = screen.getByRole("form", { name: "Edit goal" });
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
+    expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
   it("does nothing when the delete confirmation is dismissed", async () => {
     const fetchMock = mockFetch(204);
     vi.spyOn(window, "confirm").mockReturnValue(false);
