@@ -112,6 +112,15 @@ describe("goal error messages", () => {
         "Progress must be between 0 and 100",
       ]);
     });
+
+    it.each([12.5, 0.1, 99.9])(
+      "shows a plain message for a non-whole progress (%j)",
+      (progress) => {
+        expect(fieldErrors(parse({ progress })).progress).toEqual([
+          "Progress must be a whole number",
+        ]);
+      },
+    );
   });
 });
 
