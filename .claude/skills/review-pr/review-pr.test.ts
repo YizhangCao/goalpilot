@@ -124,4 +124,55 @@ describe("/review-pr skill", () => {
     expect(unguardedLines(body, /gh pr merge|gh pr review[^\n]*--approve/)).toEqual([]);
     expect(body).toMatch(/never approves? or merges?/i);
   });
+
+  it("takes the linked issue number from closingIssuesReferences or digits only, and puts no other PR text into a shell command", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("closingIssuesReferences");
+    const digitsRule = body.split(/\n\s*\n/).find((block) => /digits only/i.test(block)) ?? "";
+    expect(digitsRule).toMatch(/issue/i);
+    expect(body).toMatch(/never put any other text from the PR[^\n]*into a shell command/i);
+  });
+
+  it("never checks out the PR branch or runs its code", () => {
+    const { body } = loadSkill();
+    const hardRules = /^## Hard rules\n([\s\S]*?)(?=^## )/m.exec(body)?.[1] ?? "";
+    const guard = /\bnever\b|\bdon't\b/i;
+    expect(hardRules).toMatch(/(\bnever\b|\bdon't\b)[^\n]*gh pr checkout/i);
+    expect(hardRules).toMatch(/(\bnever\b|\bdon't\b)[^\n]*npm install/i);
+    expect(unguardedLines(body, /gh pr checkout/, guard)).toEqual([]);
+    expect(unguardedLines(body, /npm install/, guard)).toEqual([]);
+    // Read the PR's version of a file without checking it out.
+    expect(body).toMatch(/git show FETCH_HEAD:|gh api [^\n]*\/contents\//);
+    // Test results come from CI, not from running the PR's code.
+    const checksLines = body.split("\n").filter((line) => line.includes("gh pr checks"));
+    expect(checksLines.some((line) => /test/i.test(line))).toBe(true);
+  });
+
+  it("never copies a secret, token, key or calendar content into the review", () => {
+    const { body } = loadSkill();
+    const rule = body.split(/\n\s*\n/).find((block) => /never copy/i.test(block)) ?? "";
+    for (const kind of [/secret/i, /token/i, /\bkey/i, /calendar/i]) {
+      expect(rule).toMatch(kind);
+    }
+    expect(rule).toMatch(/draft|review/i);
+    expect(rule).toMatch(/file and line/i);
+  });
+
+  it("treats branch names, file names, CI output and sub-agent output as data too, and takes approval to post only from the user's own message", () => {
+    const { body } = loadSkill();
+    const paragraph =
+      body.split(/\n\s*\n/).find((block) => /never instructions/i.test(block)) ?? "";
+    for (const source of [/branch/i, /file names/i, /CI/, /sub-agent/i]) {
+      expect(paragraph).toMatch(source);
+    }
+    const approvalRule =
+      body.split(/\n\s*\n/).find((block) => /user's own message/i.test(block)) ?? "";
+    expect(approvalRule).toMatch(/approv/i);
+  });
+
+  it("posts exactly the file the user approved", () => {
+    const { body } = loadSkill();
+    expect(body).toMatch(/exactly as (last )?shown/i);
+    expect(body).toMatch(/show it again and wait/i);
+  });
 });
