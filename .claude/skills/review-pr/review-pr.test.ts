@@ -86,4 +86,16 @@ describe("/review-pr skill", () => {
     expect(ownPr).toContain("--comment");
     expect(ownPr).toMatch(/blocking/i);
   });
+
+  it("starts every posted review with an AI disclosure", () => {
+    const { body } = loadSkill();
+    const template = /```[\w-]*\n(?:[ \t]*\n)*(AI-assisted review:[^\n]*)/.exec(body);
+    expect(template).not.toBeNull();
+    const disclosure = template?.[1] ?? "";
+    expect(disclosure).toMatch(/Claude Code/);
+    expect(disclosure).toMatch(/\/review-pr/);
+    expect(disclosure).toMatch(/approved by/i);
+    const rule = body.split(/\n\s*\n/).find((block) => /first line/i.test(block)) ?? "";
+    expect(rule).toMatch(/AI-assisted|disclosure/i);
+  });
 });
