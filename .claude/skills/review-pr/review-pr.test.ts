@@ -62,4 +62,28 @@ describe("/review-pr skill", () => {
     }
     expect(body).toMatch(/(?<!non-)\bblocking\b/);
   });
+
+  it("shows the draft and posts it only after approval with gh pr review --body-file, using --request-changes for blocking findings and --comment otherwise", () => {
+    const { body } = loadSkill();
+    const approval = body.search(/wait for the user to approve/i);
+    expect(approval).toBeGreaterThanOrEqual(0);
+    const firstPost = body.indexOf("gh pr review");
+    expect(firstPost).toBeGreaterThan(approval);
+    for (const flag of ["--request-changes", "--comment", "--body-file"]) {
+      expect(body).toContain(flag);
+    }
+    // Never post the review inline with --body or a heredoc (--body-file is fine).
+    const inlinePosts = body
+      .split("\n")
+      .filter((line) => /gh pr review/.test(line))
+      .filter((line) => /--body(?![-\w])|<</.test(line))
+      .filter((line) => !/never/i.test(line));
+    expect(inlinePosts).toEqual([]);
+    // GitHub refuses --request-changes on your own PR: find the reviewer with gh api user,
+    // and if they wrote the PR, post with --comment and state the blocking count.
+    expect(body).toContain("gh api user");
+    const ownPr = body.split(/\n\s*\n/).find((block) => /own (PR|pull request)/i.test(block)) ?? "";
+    expect(ownPr).toContain("--comment");
+    expect(ownPr).toMatch(/blocking/i);
+  });
 });
