@@ -58,6 +58,25 @@ describe("GoalList", () => {
     expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
   });
 
+  it.each(["click", "Enter"])(
+    "moves focus to the Title field when the edit form opens (%s on Edit)",
+    async (how) => {
+      const user = userEvent.setup();
+      render(<GoalList goals={goals} />);
+
+      const edit = within(item("Finish thesis")).getByRole("button", { name: "Edit" });
+      if (how === "click") {
+        await user.click(edit);
+      } else {
+        edit.focus();
+        await user.keyboard("{Enter}");
+      }
+
+      const form = screen.getByRole("form", { name: "Edit goal" });
+      expect(within(form).getByLabelText("Title")).toHaveFocus();
+    },
+  );
+
   it("does nothing when the delete confirmation is dismissed", async () => {
     const fetchMock = mockFetch(204);
     vi.spyOn(window, "confirm").mockReturnValue(false);

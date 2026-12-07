@@ -42,6 +42,8 @@ test("create, list, edit and delete goals", async ({ page }) => {
   const sooner = goals.filter({ hasText: "Sooner goal" });
   await sooner.getByRole("button", { name: "Edit" }).click();
   const edit = sooner.getByRole("form", { name: "Edit goal" });
+  // Opening the edit form moves focus to its Title field (#11).
+  await expect(edit.getByLabel("Title")).toBeFocused();
   await edit.getByLabel("Title").fill("Sooner goal (v2)");
   await edit.getByLabel("Progress").fill("50");
   await edit.getByLabel("Status").selectOption("in_progress");
