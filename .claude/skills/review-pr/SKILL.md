@@ -60,3 +60,17 @@ Each finding uses this format:
 - **non-blocking:** a suggestion or a nit. The author may take it or leave it.
 
 Every finding needs a real file and line that you have read. If you aren't sure, say what would confirm it instead of guessing.
+
+## 3. Show the draft, then wait
+
+1. Write the review to a Markdown file **outside the repo** with the Write tool: the session scratchpad if there is one, otherwise the OS temp folder, named `review-pr-$ARGUMENTS.md`. Never commit it.
+2. The review has: a one-line verdict, the criteria table from step 1, the findings grouped by C.L.E.A.R. step (blocking first), "Pre-existing" if any, and what you checked and found fine.
+3. Show the user the full draft and the exact `gh` command you will run. Then stop and **wait for the user to approve.** If they ask for changes, edit the file and show it again. Don't post anything until they say to.
+
+## 4. Post with `gh pr review`
+
+1. Pick the event: `--request-changes` if any finding is blocking, otherwise `--comment`.
+2. **Your own PR:** GitHub refuses `--request-changes` (and approval) on a PR you opened. Get your login with `gh api user --jq .login` and compare it with the PR's `author.login`. If it's your own PR, post with `--comment` instead, and make the verdict line say "Blocking findings: <n>" so the blocking ones still stand out.
+3. Run `gh pr review $ARGUMENTS --request-changes --body-file <file>` or `gh pr review $ARGUMENTS --comment --body-file <file>`, with the absolute path of the approved file.
+4. **Always `--body-file`, never `--body` or a heredoc:** reviews often name `.env*` files (the Definition of Done security list does), and the PreToolUse guard (#19) refuses any shell command that names one, quoted or not. It checks only the path of a Write call, so the text goes through the file.
+5. Show the review URL that `gh` prints, or run `gh pr view $ARGUMENTS --json reviews --jq '.reviews[-1].url'` if it printed none.
