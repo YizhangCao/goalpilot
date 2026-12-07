@@ -14,6 +14,25 @@ function loadSkill() {
   return { frontmatter, body };
 }
 
+// A clause ends at . ; : ! or ? followed by whitespace or the end of the line
+// (closing Markdown like ** or ` may come between), or at the word "then" or "but".
+const CLAUSE_BREAK = /[.;:!?](?=[*_`)\]"']*(?:\s|$))|\b(?:then|but)\b/i;
+
+// Lines with an occurrence of `forbidden` that has no guard word ("never" by default)
+// earlier in the same clause. Every occurrence on a line is checked, so one guarded
+// command can't cover another one later on the same line.
+function unguardedLines(body: string, forbidden: RegExp, guard: RegExp = /\bnever\b/i) {
+  const flags = forbidden.flags.includes("g") ? forbidden.flags : `${forbidden.flags}g`;
+  const everyHit = new RegExp(forbidden.source, flags);
+  const guardOnce = new RegExp(guard.source, guard.flags.replace("g", ""));
+  return body.split("\n").filter((line) =>
+    [...line.matchAll(everyHit)].some((hit) => {
+      const clause = line.slice(0, hit.index).split(CLAUSE_BREAK).pop() ?? "";
+      return !guardOnce.test(clause);
+    }),
+  );
+}
+
 describe("/review-pr skill", () => {
   it("is named review-pr, takes a PR number and can only be started by the user", () => {
     const { frontmatter } = loadSkill();
@@ -73,11 +92,11 @@ describe("/review-pr skill", () => {
       expect(body).toContain(flag);
     }
     // Never post the review inline with --body or a heredoc (--body-file is fine).
-    const inlinePosts = body
-      .split("\n")
-      .filter((line) => /gh pr review/.test(line))
-      .filter((line) => /--body(?![-\w])|<</.test(line))
-      .filter((line) => !/never/i.test(line));
+    // A line is exempt only if "never" comes before the inline post on that line.
+    const inlinePosts = unguardedLines(
+      body,
+      /gh pr review[^\n]*(?:--body(?![-\w])|<<)|(?:--body(?![-\w])|<<)[^\n]*gh pr review/,
+    );
     expect(inlinePosts).toEqual([]);
     // GitHub refuses --request-changes on your own PR: find the reviewer with gh api user,
     // and if they wrote the PR, post with --comment and state the blocking count.
@@ -101,11 +120,8 @@ describe("/review-pr skill", () => {
 
   it("never approves or merges a PR itself", () => {
     const { body } = loadSkill();
-    const approvesOrMerges = body
-      .split("\n")
-      .filter((line) => /gh pr merge|gh pr review[^\n]*--approve/.test(line))
-      .filter((line) => !/never/i.test(line));
-    expect(approvesOrMerges).toEqual([]);
+    // A line is exempt only if "never" comes before the command on that line.
+    expect(unguardedLines(body, /gh pr merge|gh pr review[^\n]*--approve/)).toEqual([]);
     expect(body).toMatch(/never approves? or merges?/i);
   });
 });
