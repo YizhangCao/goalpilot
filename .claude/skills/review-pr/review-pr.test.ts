@@ -98,4 +98,14 @@ describe("/review-pr skill", () => {
     const rule = body.split(/\n\s*\n/).find((block) => /first line/i.test(block)) ?? "";
     expect(rule).toMatch(/AI-assisted|disclosure/i);
   });
+
+  it("never approves or merges a PR itself", () => {
+    const { body } = loadSkill();
+    const approvesOrMerges = body
+      .split("\n")
+      .filter((line) => /gh pr merge|gh pr review[^\n]*--approve/.test(line))
+      .filter((line) => !/never/i.test(line));
+    expect(approvesOrMerges).toEqual([]);
+    expect(body).toMatch(/never approves? or merges?/i);
+  });
 });
