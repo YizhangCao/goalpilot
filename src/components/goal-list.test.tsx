@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockFetch, refresh } from "../../test/router-mock";
+import { GoalForm } from "./goal-form";
 import { GoalList } from "./goal-list";
 import type { GoalView } from "./goal-view";
 
@@ -127,6 +128,37 @@ describe("GoalList", () => {
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith(`/api/goals/${goals[0].id}`, { method: "DELETE" });
+  });
+
+  describe("focus after a confirmed delete", () => {
+    async function deleteGoal(list: GoalView[], title: string) {
+      mockFetch(204);
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(
+        <>
+          <GoalForm mode="create" />
+          <GoalList goals={list} />
+        </>,
+      );
+      await userEvent.setup().click(within(item(title)).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    }
+
+    it("moves to the next goal's Edit button", async () => {
+      await deleteGoal(goals, "Finish thesis");
+      expect(within(item("<b>Not HTML</b>")).getByRole("button", { name: "Edit" })).toHaveFocus();
+    });
+
+    it("moves to the previous goal's Edit button when the last goal is deleted", async () => {
+      await deleteGoal(goals, "<b>Not HTML</b>");
+      expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+    });
+
+    it("moves to the New goal Title field when the list becomes empty", async () => {
+      await deleteGoal([goals[0]], "Finish thesis");
+      const newGoal = screen.getByRole("form", { name: "New goal" });
+      expect(within(newGoal).getByLabelText("Title")).toHaveFocus();
+    });
   });
 
   it("shows an error when the delete fails", async () => {
