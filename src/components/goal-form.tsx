@@ -9,6 +9,9 @@ type Props = { mode: "create" } | { mode: "edit"; goal: GoalView; onDone: () => 
 
 type FieldErrors = Partial<Record<string, string[]>>;
 
+/** Id of the New goal form's Title field, where focus goes when the goal list empties. */
+export const NEW_GOAL_TITLE_ID = "new-goal-title";
+
 const inputClass =
   "w-full rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700";
 
@@ -68,6 +71,7 @@ export function GoalForm(props: Props) {
   }
 
   const field = (name: string) => `${id}-${name}`;
+  const titleId = isEdit ? field("title") : NEW_GOAL_TITLE_ID;
   const errorFor = (name: string) =>
     errors[name]?.length ? (
       <p id={`${field(name)}-error`} className="mt-1 text-sm text-red-600">
@@ -84,12 +88,12 @@ export function GoalForm(props: Props) {
       className="grid gap-3 sm:grid-cols-2"
     >
       <div className="sm:col-span-2">
-        <label htmlFor={field("title")} className="mb-1 block text-sm font-medium">
+        <label htmlFor={titleId} className="mb-1 block text-sm font-medium">
           Title
         </label>
         <input
           ref={titleRef}
-          id={field("title")}
+          id={titleId}
           name="title"
           defaultValue={goal?.title}
           maxLength={200}

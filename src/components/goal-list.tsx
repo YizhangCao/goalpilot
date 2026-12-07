@@ -2,20 +2,47 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { GoalForm } from "./goal-form";
+import { GoalForm, NEW_GOAL_TITLE_ID } from "./goal-form";
 import { formatTargetDate, STATUS_LABELS, type GoalView } from "./goal-view";
 
+type GoalItemProps = {
+  goal: GoalView;
+  registerEditButton: (id: string, button: HTMLButtonElement | null) => void;
+  onDeleted: (id: string) => void;
+};
+
 export function GoalList({ goals }: { goals: GoalView[] }) {
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
+
+  function registerEditButton(id: string, button: HTMLButtonElement | null) {
+    if (button) editButtons.current.set(id, button);
+    else editButtons.current.delete(id);
+  }
+
+  // The deleted row takes the focused Delete button with it: move focus to the
+  // next goal, else the previous one, else the New goal form once the list is empty.
+  function onDeleted(id: string) {
+    const index = goals.findIndex((goal) => goal.id === id);
+    const target = goals[index + 1] ?? goals[index - 1];
+    const next = target ? editButtons.current.get(target.id) : null;
+    (next ?? document.getElementById(NEW_GOAL_TITLE_ID))?.focus();
+  }
+
   return (
     <ul aria-label="Goals" className="divide-y divide-zinc-200 dark:divide-zinc-800">
       {goals.map((goal) => (
-        <GoalItem key={goal.id} goal={goal} />
+        <GoalItem
+          key={goal.id}
+          goal={goal}
+          registerEditButton={registerEditButton}
+          onDeleted={onDeleted}
+        />
       ))}
     </ul>
   );
 }
 
-function GoalItem({ goal }: { goal: GoalView }) {
+function GoalItem({ goal, registerEditButton, onDeleted }: GoalItemProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +71,7 @@ function GoalItem({ goal }: { goal: GoalView }) {
         setError("Could not delete the goal");
         return;
       }
+      onDeleted(goal.id);
       router.refresh();
     });
   }
@@ -81,7 +109,10 @@ function GoalItem({ goal }: { goal: GoalView }) {
           </div>
           <div className="flex shrink-0 gap-2">
             <button
-              ref={editButton}
+              ref={(button) => {
+                editButton.current = button;
+                registerEditButton(goal.id, button);
+              }}
               type="button"
               onClick={() => setEditing(true)}
               className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
