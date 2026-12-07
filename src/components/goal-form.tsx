@@ -29,6 +29,7 @@ export function GoalForm(props: Props) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const progress = String(data.get("progress") ?? "").trim();
@@ -171,10 +172,11 @@ export function GoalForm(props: Props) {
       )}
 
       <div className="flex items-end gap-2 sm:col-span-2">
+        {/* aria-disabled, not disabled: a disabled button drops focus to <body> while saving. */}
         <button
           type="submit"
-          disabled={pending}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          aria-disabled={pending}
+          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white aria-disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
         >
           {goal ? "Save" : "Add goal"}
         </button>
