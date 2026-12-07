@@ -21,7 +21,11 @@ const description = z
   .nullable();
 
 const progressRange = "Progress must be between 0 and 100";
-const progress = z.number().int().min(0, progressRange).max(100, progressRange);
+const progress = z
+  .number()
+  .int("Progress must be a whole number")
+  .min(0, progressRange)
+  .max(100, progressRange);
 const status = z.enum(GOAL_STATUSES);
 
 /** Input for creating a goal. Unknown keys (e.g. ownerId) are stripped. */
