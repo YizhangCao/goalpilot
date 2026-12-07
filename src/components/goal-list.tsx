@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { GoalForm } from "./goal-form";
 import { formatTargetDate, STATUS_LABELS, type GoalView } from "./goal-view";
 
@@ -20,6 +20,21 @@ function GoalItem({ goal }: { goal: GoalView }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusEditOnClose = useRef(false);
+
+  // Closing the form unmounts the control that had focus, so hand it back to Edit.
+  useEffect(() => {
+    if (!editing && focusEditOnClose.current) {
+      focusEditOnClose.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
+
+  function closeForm() {
+    focusEditOnClose.current = true;
+    setEditing(false);
+  }
 
   function onDelete() {
     if (!window.confirm(`Delete "${goal.title}"? This can't be undone.`)) return;
@@ -38,7 +53,7 @@ function GoalItem({ goal }: { goal: GoalView }) {
       {editing ? (
         <div className="flex flex-col gap-3">
           <h3 className="font-medium break-words">{goal.title}</h3>
-          <GoalForm mode="edit" goal={goal} onDone={() => setEditing(false)} />
+          <GoalForm mode="edit" goal={goal} onDone={closeForm} />
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -66,6 +81,7 @@ function GoalItem({ goal }: { goal: GoalView }) {
           </div>
           <div className="flex shrink-0 gap-2">
             <button
+              ref={editButton}
               type="button"
               onClick={() => setEditing(true)}
               className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
