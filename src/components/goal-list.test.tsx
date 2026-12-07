@@ -117,6 +117,17 @@ describe("GoalList", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("leaves focus on Delete when the delete confirmation is dismissed", async () => {
+    mockFetch(204);
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<GoalList goals={goals} />);
+
+    const del = within(item("Finish thesis")).getByRole("button", { name: "Delete" });
+    await userEvent.setup().click(del);
+
+    expect(del).toHaveFocus();
+  });
+
   it.each([204, 404])("DELETEs after confirming and refreshes (status %i)", async (status) => {
     const fetchMock = mockFetch(status);
     vi.spyOn(window, "confirm").mockReturnValue(true);
