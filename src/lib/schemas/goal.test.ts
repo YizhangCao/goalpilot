@@ -121,6 +121,36 @@ describe("goal error messages", () => {
         ]);
       },
     );
+
+    it.each([
+      ["progress", 'the string "50"', "50", "Progress must be a number"],
+      ["progress", "null", null, "Progress must be a number"],
+      ["targetDate", "an empty string", "", "Target date is required"],
+      ["targetDate", "null", null, "Target date must be a valid date"],
+      ["targetDate", "the number 0", 0, "Target date must be a valid date"],
+      ["targetDate", "free text", "not a date", "Target date must be a valid date"],
+      ["targetDate", "month 13", "2026-13-40", "Target date must be a valid date"],
+      ["title", "only spaces", " ", "Title is required"],
+      ["title", "a number", 42, "Title is required"],
+      ["title", "201 characters", "x".repeat(201), "Title must be 200 characters or fewer"],
+      [
+        "description",
+        "2001 characters",
+        "x".repeat(2001),
+        "Description must be 2000 characters or fewer",
+      ],
+      ["description", "a number", 42, "Description must be text"],
+      ["status", "an unknown value", "archived", "Status must be not started, in progress or done"],
+    ])("uses a plain-language message for %s given %s", (field, _label, value, message) => {
+      expect(fieldErrors(parse({ [field]: value }))[field]).toEqual([message]);
+    });
+  });
+
+  it.each(["title", "targetDate"])("says a missing %s is required", (field) => {
+    const input: Record<string, unknown> = { ...valid };
+    delete input[field];
+    const expected = field === "title" ? "Title is required" : "Target date is required";
+    expect(fieldErrors(goalCreateSchema.safeParse(input))[field]).toEqual([expected]);
   });
 });
 
