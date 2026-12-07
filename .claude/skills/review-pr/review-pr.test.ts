@@ -141,8 +141,8 @@ describe("/review-pr skill", () => {
     expect(hardRules).toMatch(/(\bnever\b|\bdon't\b)[^\n]*npm install/i);
     expect(unguardedLines(body, /gh pr checkout/, guard)).toEqual([]);
     expect(unguardedLines(body, /npm install/, guard)).toEqual([]);
-    // Read the PR's version of a file without checking it out.
-    expect(body).toMatch(/git show FETCH_HEAD:|gh api [^\n]*\/contents\//);
+    // Read the PR's version of a file at the diffed commit, without checking it out.
+    expect(body).toMatch(/git show '<headRefOid>:/);
     // Test results come from CI, not from running the PR's code.
     const checksLines = body.split("\n").filter((line) => line.includes("gh pr checks"));
     expect(checksLines.some((line) => /test/i.test(line))).toBe(true);
@@ -174,5 +174,30 @@ describe("/review-pr skill", () => {
     const { body } = loadSkill();
     expect(body).toMatch(/exactly as (last )?shown/i);
     expect(body).toMatch(/show it again and wait/i);
+  });
+
+  it("puts a changed file's path into a command only if it is in a safe character set, always single-quoted", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("^[A-Za-z0-9._/@+-]+$");
+    expect(body).toMatch(/single-quote/i);
+    expect(body).toMatch(/git show '[^'\n]*:[^'\n]*'/);
+    const lines = body.split("\n");
+    const otherCharacter = lines.find((line) => /any other character/i.test(line)) ?? "";
+    expect(otherCharacter).toMatch(/gh pr diff/);
+    expect(otherCharacter).toMatch(/finding/i);
+  });
+
+  it("reads the PR at the exact commit that was diffed", () => {
+    const { body } = loadSkill();
+    const lines = body.split("\n");
+    const viewLines = lines.filter(
+      (line) => line.includes("gh pr view") && line.includes("--json"),
+    );
+    expect(viewLines.some((line) => line.includes("headRefOid"))).toBe(true);
+    expect(body).toContain("git rev-parse FETCH_HEAD");
+    const commitCheck = lines.find((line) => line.includes("git rev-parse FETCH_HEAD")) ?? "";
+    expect(commitCheck).toMatch(/stop/i);
+    expect(commitCheck).toMatch(/headRefOid/);
+    expect(body).not.toContain("git show FETCH_HEAD:");
   });
 });
