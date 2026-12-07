@@ -33,8 +33,13 @@ Setup had one real problem: the repository's shared MCP entry used a Windows-onl
 
 ## What I would build next {#sec-next}
 
-My main lesson is that a rule written only in a skill's prose is the weakest kind of rule, because the agent can skip it. Effort is better spent on checks that fail loudly, keeping prose for judgement. So the next steps move rules out of text and into code.
+My main lesson is that a rule written only in a skill's prose is the weakest kind of rule, because the agent can skip it. Effort is better spent on checks that fail loudly, keeping prose for judgement. I take this direction from the pstack skill set [@tan2026], which aims at "good, verifiable code" and starts every task with one mode skill that picks a playbook and runs other skills as the steps need them. So the next steps move rules out of text and into code.
 
 - **Hooks.** A `commit-msg` hook for the wording and attribution rules I checked with `grep` by hand before every commit. A `SessionStart` hook that, in a fresh worktree, runs `prisma generate` and names any missing environment file; every new worktree failed this way. A `PostToolUse` hook that formats files on write, so no skill has to remember Prettier.
 - **Sub-agents.** An independent verifier with only the Playwright tools and a fresh context, which runs `/prove-feature` without knowing what the fix was meant to do, since the agent that wrote a fix tends to read evidence as a pass. An adversarial reviewer that tries inputs the spec does not cover, such as double-clicks and keyboard-only paths.
 - **More skills.** A small verification harness that owns "launch, seed `[verify]` data, drive, clean up" so `/prove-feature` stops re-deriving it, and a link from `/add-feature` so a branch is not offered for a PR until the browser check says PROVEN.
+
+# References {.unnumbered}
+
+::: {#refs}
+:::

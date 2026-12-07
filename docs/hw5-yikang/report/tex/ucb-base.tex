@@ -1,0 +1,32 @@
+% ucb-base.tex -- UC Berkeley (ucbthesis/memoir-convention) heading profile on KOMA-Script.
+% Decimal hierarchical numbering 1 / 1.1 / 1.1.1, no trailing period, identical in TOC and body.
+\KOMAoptions{numbers=noendperiod}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\setkomafont{disposition}{\normalcolor\bfseries}
+% Caption above tables, as in academic reports.
+\KOMAoptions{captions=tableheading}
+% No widows or orphans.
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+% \needspace is available for manual page-break fixes found during visual QA.
+\usepackage{needspace}
+% Long URLs break anywhere instead of overflowing the margin.
+\usepackage{xurl}
+% Black internal links, blue external links.
+\usepackage{xcolor}
+\definecolor{ucblinkblue}{HTML}{1F4E9A}
+\AtBeginDocument{\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,filecolor=ucblinkblue,urlcolor=ucblinkblue}}
+% Floats: keep figures close to where they are cited instead of piling up at the end.
+\makeatletter
+\def\fps@figure{htbp}
+\def\fps@table{htbp}
+\makeatother
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.7}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{3}
+\setcounter{totalnumber}{5}

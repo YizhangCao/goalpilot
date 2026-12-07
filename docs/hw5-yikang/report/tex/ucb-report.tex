@@ -1,0 +1,4 @@
+% ucb-report.tex -- report layout: title block and contents on the first page, body starts on a new page.
+\AtBeginDocument{%
+  \let\ucbOrigTableOfContents\tableofcontents
+  \renewcommand{\tableofcontents}{\ucbOrigTableOfContents\clearpage}}

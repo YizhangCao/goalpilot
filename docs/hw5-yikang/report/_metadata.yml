@@ -1,0 +1,33 @@
+title: 'HW5 Retrospective: Proving Features in a Real Browser'
+author:
+- name: Yikang Liu
+  affiliations:
+  - name: Northeastern University
+lang: en-US
+ucb-doctype: report
+bibliography: references.bib
+csl: csl/chicago-author-date.csl
+link-citations: true
+toc: true
+toc-title: Contents
+toc-depth: 2
+number-sections: true
+format:
+  pdf:
+    documentclass: scrartcl
+    classoption:
+    - numbers=noendperiod
+    papersize: a4
+    geometry:
+    - margin=30mm
+    linestretch: 1.5
+    pdf-engine: xelatex
+    colorlinks: true
+    include-in-header:
+    - tex/ucb-base.tex
+    - tex/ucb-report.tex
+    keep-tex: false
+  html:
+    toc: true
+  docx:
+    toc: true
