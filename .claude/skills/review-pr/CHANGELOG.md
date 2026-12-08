@@ -35,6 +35,19 @@ Screenshots of the run are in `docs/process/screenshots/2026-12-07-*.png`. All t
 | 17  | Review URL from `gh api repos/{owner}/{repo}/pulls/<n>/reviews --jq '.[-1].html_url'`.                                                                                                                                                    | `gh pr review` printed no URL and v1's fallback `gh pr view --json reviews` returned nothing.                                                       | v2 input item 17.                                                                                                                                                                              |
 | 18  | One PR per run: the user types `/review-pr <n>` for each PR, in order. A multi-PR mode is deferred.                                                                                                                                       | `disable-model-invocation: true` means one command per PR. The session was given three PRs in one prompt, so it followed v1 by hand.                | `review-pr-running.png`: "Following the /review-pr skill (v1) by hand for each PR". v2 input item 18.                                                                                          |
 
+### Security review of v2
+
+`security-reviewer` round 4 on PR #49 found 2 medium and 5 low issues in the v2 rules, and all were fixed test-first (`fe984b6` → `cd4f422`):
+
+- Guard probes now run only as a copy of regex, data or argument-only functions, sandboxed with `node --permission` and a timeout.
+- `npm view` is pinned to `https://registry.npmjs.org/` and runs from the scratchpad, so a `.npmrc` in the working tree can't redirect it, and step 1 stops if the working tree is on the PR's branch.
+- Package names can't start with `-`, and versions come from the lockfile entry.
+- Dictated edits are limited to the user's own words.
+- The review URL is matched by login and commit.
+- The PR number must be digits only.
+
+One race is accepted: the review can attach to a newer commit if the author pushes in the seconds between the `headRefOid` re-check and the post.
+
 ### Unchanged
 
 The approval stop, the AI disclosure first line, `--body-file` posting and "never approves or merges" all worked on every PR and stay as they were. The C.L.E.A.R. order and the findings format are kept, with the additions above.
