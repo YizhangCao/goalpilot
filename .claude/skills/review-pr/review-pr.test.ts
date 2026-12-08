@@ -285,4 +285,34 @@ describe("/review-pr skill", () => {
     expect(commitCheck).toMatch(/headRefOid/);
     expect(body).not.toContain("git show FETCH_HEAD:");
   });
+
+  it("raises a missing AI disclosure in the PR body as a non-blocking Context finding, since the review itself carries the disclosure", () => {
+    const { body } = loadSkill();
+    const context = section(body, "### C: Context");
+    expect(context).toContain("AI disclosure");
+    expect(context).toContain("in the review");
+    const prBodyLines = context.split("\n").filter((line) => line.includes("PR body"));
+    expect(prBodyLines.some((line) => line.includes("non-blocking"))).toBe(true);
+    expect(body).not.toContain(
+      "a PR body without the AI disclosure the Definition of Done requires",
+    );
+  });
+
+  it("re-reads the PR's head commit right before posting and stops if it moved", () => {
+    const { body } = loadSkill();
+    const post = section(body, "## 4.");
+    const viewCommand = "gh pr view $ARGUMENTS --json headRefOid";
+    const viewLine = post.split("\n").find((line) => line.includes(viewCommand)) ?? "";
+    expect(viewLine).toContain(viewCommand);
+    expect(viewLine).toMatch(/stop/i);
+    const firstPost = post.indexOf("gh pr review $ARGUMENTS --");
+    expect(firstPost).toBeGreaterThanOrEqual(0);
+    expect(post.indexOf(viewCommand)).toBeLessThan(firstPost);
+  });
+
+  it("finds the posted review's URL from the reviews API", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews");
+    expect(body).toContain("html_url");
+  });
 });
