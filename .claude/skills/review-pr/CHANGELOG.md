@@ -54,6 +54,16 @@ Round 5 found 1 medium and 4 low issues in those fixes, also fixed test-first (`
 - An empty review-URL lookup shows no URL.
 - Dictated deletions can't remove the disclosure or verdict line.
 
+Round 6 found 4 low issues and 1 pre-existing one, fixed test-first (`9b6e848` → `be6a94e`):
+
+- A guard probe that times out is reported as a possible ReDoS, never rerun with a longer timeout.
+- Step 1.3 also stops if `git merge-base --is-ancestor '<headRefOid>' HEAD` exits 0.
+- Arrays in a probe hold only string or regex literals.
+- The verdict line counts Needs an owner decision findings, and the own-PR note stays while any remain.
+- `headRefOid` must match `^[0-9a-f]{40}$` (pre-existing).
+
+A scoped check of that pair found 3 more low issues; they are left for a follow-up issue to end the review loop.
+
 One race is accepted: the review can attach to a newer commit if the author pushes in the seconds between the `headRefOid` re-check and the post.
 
 ### Unchanged
