@@ -3,12 +3,14 @@ name: review-pr
 description: Review a GitHub pull request with C.L.E.A.R. (Context, Logic, Edge cases, Architecture and security, Readability and tests), check it against its linked issue's acceptance criteria, and post the review with gh after the user approves the draft. Use only when the user types /review-pr <number>.
 argument-hint: <pr-number>
 disable-model-invocation: true
-version: 1
+version: 2
 ---
 
-# /review-pr (version 1)
+# /review-pr (version 2)
 
 Review pull request **#$ARGUMENTS** in this repo, the way a careful teammate would, against its linked issue, `CLAUDE.md`, `docs/testing.md`, `docs/security.md` and the Definition of Done in `docs/process/sprint-2.md`.
+
+One PR per run. Only the user can start this skill (`disable-model-invocation: true`), so each PR needs its own `/review-pr <n>`. To review several PRs, the user types them one at a time, in order, starting the next after the previous review is posted or dropped. Each run keeps its own approval stop and head-commit re-check. Don't review a second PR inside one run, even if asked in the same message.
 
 ## Hard rules
 
