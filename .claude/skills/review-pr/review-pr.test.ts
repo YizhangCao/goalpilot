@@ -568,4 +568,63 @@ describe("/review-pr skill", () => {
     expect(rule).toMatch(/blocking count (?:drops|falls) to 0/i);
     expect(rule).toMatch(/own PR/i);
   });
+
+  it("reports a guard probe that times out as a possible ReDoS finding and never reruns it with a longer timeout", () => {
+    const { body } = loadSkill();
+    const hardRules = section(body, "## Hard rules");
+    const guardRule =
+      blocks(hardRules).find((b) => b.includes("**Testing a guard in the PR**")) ?? "";
+    expect(guardRule).toContain("**Testing a guard in the PR**");
+    expect(guardRule).toMatch(/times? out/i);
+    expect(guardRule).toMatch(/ReDoS/i);
+    expect(guardRule).toContain("longer timeout");
+    // "longer timeout" may appear only after never / don't / do not in the same clause.
+    expect(unguardedLines(guardRule, /longer timeout/i, /\b(?:never|don't|do not)\b/i)).toEqual([]);
+  });
+
+  it("stops if the current HEAD contains the PR's head commit, checked with git merge-base --is-ancestor exiting 0", () => {
+    const { body } = loadSkill();
+    const read = section(body, "## 1.");
+    const branchCheck = blocks(read).find((b) => b.includes("git branch --show-current")) ?? "";
+    expect(branchCheck).toContain("git branch --show-current");
+    expect(branchCheck).toContain("git merge-base --is-ancestor");
+    expect(branchCheck).toContain("headRefOid");
+    expect(branchCheck).toMatch(/exit (?:code |status )?0/i);
+    expect(branchCheck).toMatch(/stop/i);
+  });
+
+  it("allows arrays in a guard probe to hold only string or regex literals, with no spreads, calls or identifiers", () => {
+    const { body } = loadSkill();
+    const hardRules = section(body, "## Hard rules");
+    const guardRule =
+      blocks(hardRules).find((b) => b.includes("**Testing a guard in the PR**")) ?? "";
+    expect(guardRule).toContain("**Testing a guard in the PR**");
+    expect(guardRule).not.toContain("arrays that hold only such literals");
+    expect(guardRule).toMatch(/regex literals/i);
+    expect(guardRule).toMatch(/spread/i);
+    expect(guardRule).toMatch(/call/i);
+    expect(guardRule).toMatch(/identifier/i);
+  });
+
+  it("counts Needs an owner decision findings in the verdict line, in the dictated-edit rule and in the own-PR note", () => {
+    const { body } = loadSkill();
+    const verdict = body.split("\n").find((line) => line.startsWith("**Verdict:**")) ?? "";
+    expect(verdict).toContain("Needs an owner decision: <n>");
+    const editRule = blocks(body).find((b) => /approving message/i.test(b)) ?? "";
+    expect(editRule).toContain("Needs an owner decision");
+    expect(editRule).toMatch(/blocking count (?:drops|falls) to 0/i);
+    const ownPr =
+      blocks(section(body, "## 3.")).find((b) => b.startsWith("4. **Your own PR:**")) ?? "";
+    expect(ownPr).toMatch(/Your own PR/);
+    expect(ownPr).toContain("Needs an owner decision");
+  });
+
+  it("stops unless the PR's headRefOid matches ^[0-9a-f]{40}$", () => {
+    const { body } = loadSkill();
+    const read = section(body, "## 1.");
+    expect(read).toContain("^[0-9a-f]{40}$");
+    const rule = blocks(read).find((b) => b.includes("^[0-9a-f]{40}$")) ?? "";
+    expect(rule).toContain("headRefOid");
+    expect(rule).toMatch(/stop/i);
+  });
 });
