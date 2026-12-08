@@ -312,7 +312,7 @@ describe("/review-pr skill", () => {
 
   it("finds the posted review's URL from the reviews API", () => {
     const { body } = loadSkill();
-    expect(body).toContain("gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews");
+    expect(body).toContain("gh api --paginate repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews");
     expect(body).toContain("html_url");
   });
 
@@ -343,7 +343,7 @@ describe("/review-pr skill", () => {
     for (const word of ["lockfile", "devOptional", "transitive"]) {
       expect(arch).toContain(word);
     }
-    expect(body).toContain("^(@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$");
+    expect(body).toContain("^(@[a-z0-9][a-z0-9-._~]*/)?[a-z0-9][a-z0-9-._~]*$");
     expect(section(body, "## Hard rules")).toMatch(/only npm command/i);
     expect(
       unguardedLines(
@@ -436,5 +436,86 @@ describe("/review-pr skill", () => {
     const rule = blocks(body).find((b) => b.includes("/review-pr <n>")) ?? "";
     expect(rule).toMatch(/each PR/i);
     expect(rule).toMatch(/in order|one at a time/i);
+  });
+
+  it("sandboxes a guard probe with node --permission and a timeout, and marks the claim unconfirmed instead of running a copy that uses require, import, process, child_process, eval, Function or fetch", () => {
+    const { body } = loadSkill();
+    const hardRules = section(body, "## Hard rules");
+    const guardRule =
+      blocks(hardRules).find((b) => /scratchpad/i.test(b) && /\bcop(?:y|ies)\b/i.test(b)) ?? "";
+    expect(guardRule).toContain("node --permission");
+    expect(guardRule).toMatch(/timeout/i);
+    const tokens = ["require", "import", "process", "child_process", "eval", "Function", "fetch"];
+    expect(tokens.filter((token) => !guardRule.includes(token))).toEqual([]);
+    expect(guardRule).toMatch(/unconfirmed/i);
+  });
+
+  it("runs npm view against the public registry from the scratchpad, treats a lockfile resolved URL outside that registry as blocking, and stops if the working tree is on the PR's branch", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    const viewLine = arch.split("\n").find((line) => line.includes("npm view")) ?? "";
+    expect(viewLine).toContain("--registry=https://registry.npmjs.org/");
+    expect(viewLine).toMatch(/scratchpad/i);
+    expect(arch).toContain("resolved");
+    const resolvedLines = arch.split("\n").filter((line) => line.includes("resolved"));
+    expect(
+      resolvedLines.some(
+        (line) =>
+          line.includes("https://registry.npmjs.org/") && /(?<!non-)\bblocking\b/.test(line),
+      ),
+    ).toBe(true);
+    const read = section(body, "## 1.");
+    const branchCheck = blocks(read).find(
+      (b) =>
+        b.includes("headRefName") && b.includes("git branch --show-current") && /stop/i.test(b),
+    );
+    expect(branchCheck).toBeDefined();
+  });
+
+  it("checks package names with a rule that accepts real npm names and rejects names starting with a dash, flags and shell metacharacters", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    const spans = [...arch.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+    const pattern = spans.find((span) => span.startsWith("^(@") && span.endsWith("$"));
+    expect(pattern).toBeDefined();
+    const rule = new RegExp(pattern ?? "(?!)");
+    const mustAccept = ["zod", "@prisma/client", "server-only", "fast-check", "@types/node"];
+    const mustReject = ["-x", "--registry", "@-x/y", "@scope/-y", "a b", "a'b", "a;b", "A", ""];
+    expect(mustAccept.filter((name) => !rule.test(name))).toEqual([]);
+    expect(mustReject.filter((name) => rule.test(name))).toEqual([]);
+  });
+
+  it("takes the dependency version from its lockfile entry and treats npm:, git and file: specs as blocking", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    expect(arch).toContain("lockfile entry");
+    const specLines = arch.split("\n").filter((line) => line.includes("npm:"));
+    expect(
+      specLines.some((line) => /(?<!non-)\bblocking\b/.test(line) && /git|file:/.test(line)),
+    ).toBe(true);
+  });
+
+  it("makes dictated edits word for word and shows the draft again if an edit changes a count, the event or a finding's blocking status", () => {
+    const { body } = loadSkill();
+    const rule = blocks(body).find((b) => /approving message/i.test(b)) ?? "";
+    expect(rule).toMatch(/word for word/i);
+    expect(rule).toMatch(/\bcount\b(?! as approved)/i);
+    expect(rule).toMatch(/\bthe event\b(?! shown)/i);
+    expect(rule).toMatch(/blocking/i);
+  });
+
+  it("finds the review URL by paging through all reviews and matching the reviewed commit and the reviewer's login, not by taking the last one", () => {
+    const { body } = loadSkill();
+    const command = "gh api --paginate repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews";
+    expect(body).toContain(command);
+    const line = body.split("\n").find((l) => l.includes(command)) ?? "";
+    expect(line).toContain("commit_id");
+    expect(line).toContain("user.login");
+    expect(body).not.toContain("--jq '.[-1].html_url'");
+  });
+
+  it("accepts the PR number only if it is digits only", () => {
+    const { body } = loadSkill();
+    expect(section(body, "## 1.")).toContain("^[0-9]+$");
   });
 });
