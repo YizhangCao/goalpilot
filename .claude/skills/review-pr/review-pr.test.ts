@@ -422,4 +422,19 @@ describe("/review-pr skill", () => {
     const line = body.split("\n").find((l) => l.includes("This is also the partner review")) ?? "";
     expect(line).toMatch(/other team member|partner's PR/i);
   });
+
+  it("is version 2 in both the frontmatter and the title", () => {
+    const { frontmatter, body } = loadSkill();
+    expect(frontmatter).toMatch(/^version: 2$/m);
+    const h1 = body.split("\n").find((line) => /^# /.test(line)) ?? "";
+    expect(h1).toBe("# /review-pr (version 2)");
+  });
+
+  it("needs its own /review-pr <n> for each PR, typed one at a time in order", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("/review-pr <n>");
+    const rule = blocks(body).find((b) => b.includes("/review-pr <n>")) ?? "";
+    expect(rule).toMatch(/each PR/i);
+    expect(rule).toMatch(/in order|one at a time/i);
+  });
 });
