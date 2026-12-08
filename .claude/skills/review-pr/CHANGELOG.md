@@ -46,6 +46,14 @@ Screenshots of the run are in `docs/process/screenshots/2026-12-07-*.png`. All t
 - The review URL is matched by login and commit.
 - The PR number must be digits only.
 
+Round 5 found 1 medium and 4 low issues in those fixes, also fixed test-first (`8c49e1b` → `e9a652a`):
+
+- On Node 22, `node --permission` doesn't block the network or environment variables, and the round 4 token list could be bypassed. Guard probes now copy only regex and plain string or array literals, never a function. The reviewer writes the harness, which runs as `.mjs` with `--disallow-code-generation-from-strings`. The literals-only rule is the real control.
+- Step 1 also stops if HEAD is any of the PR's commits, and the reviewing session must start on a trusted branch, because `.claude/` settings and hooks load at session start.
+- The reviewer's login is a validated command value.
+- An empty review-URL lookup shows no URL.
+- Dictated deletions can't remove the disclosure or verdict line.
+
 One race is accepted: the review can attach to a newer commit if the author pushes in the seconds between the `headRefOid` re-check and the post.
 
 ### Unchanged
