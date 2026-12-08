@@ -438,16 +438,25 @@ describe("/review-pr skill", () => {
     expect(rule).toMatch(/in order|one at a time/i);
   });
 
-  it("sandboxes a guard probe with node --permission and a timeout, and marks the claim unconfirmed instead of running a copy that uses require, import, process, child_process, eval, Function or fetch", () => {
+  it("copies only regex literals and string or array literals into a guard probe, never a function, writes the harness itself, sandboxes it as an .mjs file under node --permission with --disallow-code-generation-from-strings and a timeout, says the sandbox doesn't block network or environment access, and marks anything else unconfirmed", () => {
     const { body } = loadSkill();
     const hardRules = section(body, "## Hard rules");
     const guardRule =
       blocks(hardRules).find((b) => /scratchpad/i.test(b) && /\bcop(?:y|ies)\b/i.test(b)) ?? "";
+    expect(guardRule).toMatch(/regex literals/i);
+    expect(guardRule).toMatch(/string or array literals/i);
+    expect(guardRule).toMatch(/\bnever copy\b[^.\n]*\bfunctions?\b/i);
+    expect(guardRule).toMatch(/harness/i);
     expect(guardRule).toContain("node --permission");
+    expect(guardRule).toContain("--disallow-code-generation-from-strings");
+    expect(guardRule).toContain(".mjs");
     expect(guardRule).toMatch(/timeout/i);
-    const tokens = ["require", "import", "process", "child_process", "eval", "Function", "fetch"];
-    expect(tokens.filter((token) => !guardRule.includes(token))).toEqual([]);
+    const limits = guardRule
+      .split("\n")
+      .filter((line) => /network/i.test(line) && /environment/i.test(line));
+    expect(limits.some((line) => /not|doesn't/i.test(line))).toBe(true);
     expect(guardRule).toMatch(/unconfirmed/i);
+    expect(guardRule).not.toContain("functions that use nothing but their own arguments");
   });
 
   it("runs npm view against the public registry from the scratchpad, treats a lockfile resolved URL outside that registry as blocking, and stops if the working tree is on the PR's branch", () => {
@@ -517,5 +526,46 @@ describe("/review-pr skill", () => {
   it("accepts the PR number only if it is digits only", () => {
     const { body } = loadSkill();
     expect(section(body, "## 1.")).toContain("^[0-9]+$");
+  });
+
+  it("checks every PR commit, not just the head, against the current HEAD, and warns that a PR branch's .claude settings and hooks load at session start, before this check", () => {
+    const { body } = loadSkill();
+    const read = section(body, "## 1.");
+    const branchCheck = blocks(read).find((b) => b.includes("git branch --show-current")) ?? "";
+    expect(branchCheck).toContain("git branch --show-current");
+    expect(branchCheck).toContain("commits[].oid");
+    expect(
+      blocks(read).some(
+        (b) => /\.claude\//.test(b) && /hooks|settings/i.test(b) && /session start/i.test(b),
+      ),
+    ).toBe(true);
+  });
+
+  it("allows the reviewer's own login in a command only if it matches ^[A-Za-z0-9-]+$", () => {
+    const { body } = loadSkill();
+    const hardRules = section(body, "## Hard rules");
+    const rule =
+      blocks(hardRules).find((b) => b.includes("The only values that go into a command")) ?? "";
+    expect(rule).toContain("The only values that go into a command");
+    expect(rule).toContain("your own login");
+    expect(rule).toContain("^[A-Za-z0-9-]+$");
+  });
+
+  it("says the review may be on a newer commit and shows no URL if the reviews lookup returns no line", () => {
+    const { body } = loadSkill();
+    const post = section(body, "## 4.");
+    const line = post.split("\n").find((l) => /if no line comes back/i.test(l)) ?? "";
+    expect(line).toMatch(/if no line comes back/i);
+    expect(line).toMatch(/newer commit/i);
+    expect(line).toMatch(/don't show/i);
+  });
+
+  it("never lets a dictated deletion remove the disclosure line or the verdict line, and shows the draft again if one takes the blocking count to 0 on the reviewer's own PR", () => {
+    const { body } = loadSkill();
+    const rule = blocks(body).find((b) => /approving message/i.test(b)) ?? "";
+    expect(rule).toMatch(/disclosure line/i);
+    expect(rule).toMatch(/verdict line/i);
+    expect(rule).toMatch(/blocking count (?:drops|falls) to 0/i);
+    expect(rule).toMatch(/own PR/i);
   });
 });
