@@ -143,6 +143,44 @@ describe("pre-tool guard", () => {
     });
   });
 
+  describe("refuses commands that load .env values and says why", () => {
+    it.each([
+      { tool_name: "Bash", tool_input: { command: "node -r dotenv/config server.js" } },
+      {
+        tool_name: "Bash",
+        tool_input: { command: 'node -r dotenv/config -e "console.log(process.env.DATABASE_URL)"' },
+      },
+      {
+        tool_name: "Bash",
+        tool_input: { command: "NODE_OPTIONS=--require=dotenv/config npm start" },
+      },
+      { tool_name: "Bash", tool_input: { command: "node --env-file=secrets.txt x.js" } },
+      { tool_name: "Bash", tool_input: { command: "node --env-file-if-exists=a x.js" } },
+      {
+        tool_name: "Bash",
+        tool_input: { command: "npx tsx -e \"require('@next/env').loadEnvConfig(process.cwd())\"" },
+      },
+      {
+        tool_name: "Bash",
+        tool_input: {
+          command: "npx tsx -e \"require('@next/env').loadEnvConfig (process.cwd())\"",
+        },
+      },
+      { tool_name: "Bash", tool_input: { command: 'node -e "process.loadEnvFile()"' } },
+      {
+        tool_name: "Bash",
+        tool_input: { command: "node -e \"process.loadEnvFile('secrets.txt')\"" },
+      },
+      { tool_name: "PowerShell", tool_input: { command: "node -r DOTENV/CONFIG server.js" } },
+    ])("refuses %j", (input) => {
+      const result = decide(input);
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/\.env/);
+      expect(result.reason).toMatch(/secret/i);
+    });
+  });
+
   describe("refuses force pushes and says why", () => {
     it.each([
       { tool_name: "Bash", tool_input: { command: "git push --force" } },
@@ -166,6 +204,10 @@ describe("pre-tool guard", () => {
       { tool_name: "Grep", tool_input: { pattern: "process\\.env", path: "src" } },
       { tool_name: "Glob", tool_input: { pattern: "src/**/*.ts" } },
       { tool_name: "Bash", tool_input: { command: "npm test" } },
+      { tool_name: "Bash", tool_input: { command: "npm ls dotenv" } },
+      { tool_name: "Bash", tool_input: { command: "npm install dotenv" } },
+      { tool_name: "Bash", tool_input: { command: "npx prisma migrate dev" } },
+      { tool_name: "Bash", tool_input: { command: "npm run test:int" } },
       { tool_name: "Bash", tool_input: { command: "git push -u origin feature/19-x" } },
       { tool_name: "PowerShell", tool_input: { command: "git push -u origin x" } },
       { tool_name: "WebSearch", tool_input: { query: ".env" } },
@@ -342,7 +384,7 @@ describe("pre-tool guard", () => {
       'node -e "console.log(process.env.NODE_ENV)"',
       "echo $env:PATH",
       "npm install dotenv",
-      "node -r dotenv/config server.js",
+      "npm ls dotenv",
       'grep -rn "import.meta.env" src',
       "node src/server/env.ts",
       "ls environments",
