@@ -1,7 +1,8 @@
 // PreToolUse hook for the whole project (.claude/settings.json). It refuses
-// any tool call that reads or edits a .env* file, and any git force push, from
-// either the Bash or the PowerShell tool. A refused call exits 2, which blocks
-// it; stderr says why. The permission deny rules stay as a second layer.
+// any tool call that reads or edits a .env* file, and, from the Bash or the
+// PowerShell tool, commands that load .env values, common git force pushes and
+// git add --force. A refused call exits 2, which blocks it; stderr says why.
+// The permission rules stay as a separate layer.
 import { pathToFileURL } from "node:url";
 
 const FILE_TOOLS = {
@@ -66,42 +67,36 @@ export function commandLoadsEnv(command) {
 
 /** True when a command contains `git push` with --force, -f, --force-with-lease or a +refspec. */
 export function isForcePush(command) {
-  if (typeof command !== "string") return false;
-  return command.split(/&&|\|\||[;|\n]/).some((segment) => {
+  return gitSubcommandArgs(command, "push").some((args) => args.some(isForceArgument));
+}
+
+/** True when a command contains `git add` with -f or --force, alone or in a short-flag cluster. */
+export function isForceAdd(command) {
+  return gitSubcommandArgs(command, "add").some((args) => {
+    const end = args.indexOf("--");
+    return (end === -1 ? args : args.slice(0, end)).some(
+      (token) => token === "--force" || /^-[a-z]*f[a-z]*$/i.test(token),
+    );
+  });
+}
+
+/**
+ * The arguments after `git <subcommand>` in each segment of a chained command that runs it.
+ * Splits on && || ; | and newlines, and looks only at the first `git` in each segment.
+ */
+function gitSubcommandArgs(command, subcommand) {
+  if (typeof command !== "string") return [];
+  return command.split(/&&|\|\||[;|\n]/).flatMap((segment) => {
     const tokens = segment.trim().split(/\s+/).map(unquote);
     const git = tokens.indexOf("git");
-    if (git === -1) return false;
+    if (git === -1) return [];
 
     let i = git + 1;
     // Skip git's global options, such as -C <dir> and -c <key=value>.
     while (i < tokens.length && tokens[i].startsWith("-")) {
       i += tokens[i] === "-C" || tokens[i] === "-c" ? 2 : 1;
     }
-    if (tokens[i] !== "push") return false;
-
-    return tokens.slice(i + 1).some(isForceArgument);
-  });
-}
-
-/** True when a command contains `git add` with -f or --force, alone or in a short-flag cluster. */
-export function isForceAdd(command) {
-  if (typeof command !== "string") return false;
-  return command.split(/&&|\|\||[;|\n]/).some((segment) => {
-    const tokens = segment.trim().split(/\s+/).map(unquote);
-    const git = tokens.indexOf("git");
-    if (git === -1) return false;
-
-    let i = git + 1;
-    while (i < tokens.length && tokens[i].startsWith("-")) {
-      i += tokens[i] === "-C" || tokens[i] === "-c" ? 2 : 1;
-    }
-    if (tokens[i] !== "add") return false;
-
-    const rest = tokens.slice(i + 1);
-    const end = rest.indexOf("--");
-    return (end === -1 ? rest : rest.slice(0, end)).some(
-      (token) => token === "--force" || /^-[a-z]*f[a-z]*$/i.test(token),
-    );
+    return tokens[i] === subcommand ? [tokens.slice(i + 1)] : [];
   });
 }
 
