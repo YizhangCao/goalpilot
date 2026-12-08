@@ -85,15 +85,23 @@ Every finding needs a real file and line that you have read. For a finding about
 1. Write the review to a Markdown file **outside the repo** with the Write tool: the session scratchpad if there is one, otherwise the OS temp folder, named `review-pr-$ARGUMENTS.md`. Write it fresh each run, overwriting any earlier file of that name. Never commit it.
 2. Follow the review template below. The AI disclosure is always the review's first line, before the verdict, and names the person who approved the draft.
 3. Pick the event now, so the draft you show is final: `--request-changes` if any finding is blocking or needs an owner decision, otherwise `--comment`.
-4. **Your own PR:** GitHub refuses `--request-changes` (and approval) on a PR you opened. Get your login with `gh api user --jq .login` and compare it with the PR's `author.login`. If it's your own PR, use `--comment` instead, and keep "Blocking findings: <n>" in the verdict line so the blocking ones still stand out.
-5. Show the user the full draft and the exact `gh` command you will run. Then stop and **wait for the user to approve.** If they ask for changes, edit the file, then show it again and wait. Don't post anything until they say to.
+4. **Your own PR:** GitHub refuses `--request-changes` (and approval) on a PR you opened. Get your login with `gh api user --jq .login` and compare it with the PR's `author.login`. If it's your own PR, use `--comment` instead, keep "Blocking findings: <n>" in the verdict line, and add one line under the verdict saying it is posted as a comment because GitHub doesn't allow requesting changes on your own PR, and that the blocking findings still stand and need a fix or an answer before merge.
+5. **Partner's PR:** if the PR's author is the other team member and the user said this review also counts as the partner review, end the disclosure line with "This is also the partner review."
+6. **Owner's answers:** only on your own PR, if the user answers findings while you draft (fix it in this PR, move it to #n, or why it stays), add an `## Owner's answers` section right after the verdict with each answer as they gave it. Leave it out on a partner's PR: the partner answers on GitHub.
+7. Show the user the full draft and the exact `gh` command you will run. Below it, separate from the review body and not posted, list what the author must fix or answer before merge: each blocking and Needs an owner decision finding, one line each. Then stop and **wait for the user to approve.** If they ask for changes, edit the file, then show it again and wait. Don't post anything until they say to.
 
 ### Review template
 
 ```markdown
-AI-assisted review: drafted by Claude Code (<model>) with /review-pr and approved by <person> before posting.
+AI-assisted review: drafted by Claude Code (<model>) with /review-pr and approved by <person> before posting. <partner-review line, if step 3.5 applies>
 
 **Verdict:** <one line>. Blocking findings: <n>. Non-blocking: <n>.
+
+<own PR only: the one-line note from step 3.4>
+
+## Owner's answers
+
+<own PR only, and only if the user answered; otherwise leave the section out>
 
 ## Acceptance criteria
 
