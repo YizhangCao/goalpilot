@@ -71,12 +71,16 @@ export function isForcePush(command) {
   return gitSubcommandArgs(command, "push").some((args) => args.some(isForceArgument));
 }
 
-/** True when a command contains `git add` with -f or --force, alone or in a short-flag cluster. */
+/**
+ * True when a command contains `git add` with -f (alone or in a short-flag cluster) or --force,
+ * including the shortened forms git accepts for it (--f, --fo, --for, --forc).
+ */
 export function isForceAdd(command) {
   return gitSubcommandArgs(command, "add").some((args) => {
     const end = args.indexOf("--");
     return (end === -1 ? args : args.slice(0, end)).some(
-      (token) => token === "--force" || /^-[a-z]*f[a-z]*$/i.test(token),
+      (token) =>
+        (token.length >= 3 && "--force".startsWith(token)) || /^-[a-z]*f[a-z]*$/i.test(token),
     );
   });
 }
