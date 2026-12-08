@@ -361,4 +361,28 @@ describe("/review-pr skill", () => {
     expect(skipLines.length).toBeGreaterThan(0);
     expect(skipLines.some((line) => /\bwhy\b|reason/i.test(line))).toBe(true);
   });
+
+  it("treats a problem tracked in an open issue as non-blocking unless the PR adds a new class of it", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("tracked in #");
+    const rule = blocks(body).find((b) => b.includes("tracked in #")) ?? "";
+    expect(rule).toMatch(/\bopen\b/i);
+    expect(rule).toContain("non-blocking");
+    expect(rule).toMatch(/new class/i);
+  });
+
+  it("labels a finding that depends on an existing setting or decision as Needs an owner decision, in the must fix or answer list", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("Needs an owner decision");
+    const candidates = blocks(body).filter((b) => b.includes("Needs an owner decision"));
+    expect(candidates.some((b) => /must fix or answer/i.test(b))).toBe(true);
+  });
+
+  it("uses Line: n/a for a finding about the PR body or a generated file", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("Line: n/a");
+    const rule = blocks(body).find((b) => b.includes("Line: n/a")) ?? "";
+    expect(rule).toContain("PR body");
+    expect(rule).toMatch(/generated/i);
+  });
 });
