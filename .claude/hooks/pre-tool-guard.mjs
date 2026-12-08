@@ -19,6 +19,8 @@ const ENV_REASON =
   "Blocked: .env* files hold secrets, and secrets never enter Claude's context. Ask the user to set or check the variable instead.";
 const FORCE_PUSH_REASON =
   "Blocked: a force push rewrites shared history and can destroy a teammate's commits. Push normally, or ask the user.";
+const FORCE_ADD_REASON =
+  "Blocked: git add -f stages files that .gitignore keeps out, such as ignored secret files. Add the files by name without -f, or ask the user.";
 
 // The one .env* file that holds only variable names (CLAUDE.md), compared in lower case.
 const ENV_EXAMPLE = ".env.example";
@@ -81,6 +83,28 @@ export function isForcePush(command) {
   });
 }
 
+/** True when a command contains `git add` with -f or --force, alone or in a short-flag cluster. */
+export function isForceAdd(command) {
+  if (typeof command !== "string") return false;
+  return command.split(/&&|\|\||[;|\n]/).some((segment) => {
+    const tokens = segment.trim().split(/\s+/).map(unquote);
+    const git = tokens.indexOf("git");
+    if (git === -1) return false;
+
+    let i = git + 1;
+    while (i < tokens.length && tokens[i].startsWith("-")) {
+      i += tokens[i] === "-C" || tokens[i] === "-c" ? 2 : 1;
+    }
+    if (tokens[i] !== "add") return false;
+
+    const rest = tokens.slice(i + 1);
+    const end = rest.indexOf("--");
+    return (end === -1 ? rest : rest.slice(0, end)).some(
+      (token) => token === "--force" || /^-[a-z]*f[a-z]*$/i.test(token),
+    );
+  });
+}
+
 function unquote(token) {
   return token.replace(/^['"]+|['"]+$/g, "");
 }
@@ -108,6 +132,7 @@ export function decide(input) {
       return { allow: false, reason: ENV_REASON };
     }
     if (isForcePush(toolInput.command)) return { allow: false, reason: FORCE_PUSH_REASON };
+    if (isForceAdd(toolInput.command)) return { allow: false, reason: FORCE_ADD_REASON };
   }
 
   return { allow: true };
