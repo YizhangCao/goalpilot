@@ -51,6 +51,17 @@ export function commandTouchesEnv(command) {
   return (command.match(ENV_NAME) ?? []).some((name) => name.toLowerCase() !== ENV_EXAMPLE);
 }
 
+// Ways to load .env values into a process without naming the file: dotenv's preload,
+// @next/env's loader, Node's --env-file(-if-exists) and process.loadEnvFile. The match is
+// on the bare word, so a space before "(" doesn't get past it; to search code for one of
+// these words, use the Grep tool, which the guard checks by path only.
+const ENV_LOADER = /dotenv\/config|loadEnvConfig|--env-file|process\.loadEnvFile/i;
+
+/** True when a Bash or PowerShell command uses a known .env loader. */
+export function commandLoadsEnv(command) {
+  return typeof command === "string" && ENV_LOADER.test(command);
+}
+
 /** True when a command contains `git push` with --force, -f, --force-with-lease or a +refspec. */
 export function isForcePush(command) {
   if (typeof command !== "string") return false;
@@ -93,7 +104,9 @@ export function decide(input) {
   }
 
   if (SHELL_TOOLS.has(tool)) {
-    if (commandTouchesEnv(toolInput.command)) return { allow: false, reason: ENV_REASON };
+    if (commandTouchesEnv(toolInput.command) || commandLoadsEnv(toolInput.command)) {
+      return { allow: false, reason: ENV_REASON };
+    }
     if (isForcePush(toolInput.command)) return { allow: false, reason: FORCE_PUSH_REASON };
   }
 
