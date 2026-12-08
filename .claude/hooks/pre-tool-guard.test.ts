@@ -212,6 +212,24 @@ describe("pre-tool guard", () => {
         tool_input: { command: "node -e \"process.loadEnvFile('secrets.txt')\"" },
       },
       { tool_name: "PowerShell", tool_input: { command: "node -r DOTENV/CONFIG server.js" } },
+      {
+        tool_name: "Bash",
+        tool_input: {
+          command: "node -e \"require('dotenv').config(); console.log(process.env.DATABASE_URL)\"",
+        },
+      },
+      {
+        tool_name: "Bash",
+        tool_input: { command: 'node -e \'require("dotenv").config({ path: "x" })\'' },
+      },
+      {
+        tool_name: "Bash",
+        tool_input: { command: "node -e \"require('process').loadEnvFile()\"" },
+      },
+      {
+        tool_name: "PowerShell",
+        tool_input: { command: "node -e \"require('dotenv').config()\"" },
+      },
     ])("refuses %j", (input) => {
       const result = decide(input);
       expect(result.allow).toBe(false);
