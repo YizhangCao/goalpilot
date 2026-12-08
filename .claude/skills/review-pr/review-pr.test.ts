@@ -315,4 +315,50 @@ describe("/review-pr skill", () => {
     expect(body).toContain("gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews");
     expect(body).toContain("html_url");
   });
+
+  it("gives the security-reviewer the diff through a scratchpad file path, not inline", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    const handoff = blocks(arch).find((b) => b.includes("gh pr diff")) ?? "";
+    expect(handoff).toContain("gh pr diff");
+    expect(handoff).toMatch(/scratchpad/i);
+    expect(handoff).toMatch(/path/i);
+  });
+
+  it("spot-checks the security-reviewer's findings", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    expect(arch).toMatch(/spot-check/i);
+  });
+
+  it("checks new dependencies with npm view and the lockfile, and runs no other npm command", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    const viewLine = arch.split("\n").find((line) => line.includes("npm view")) ?? "";
+    expect(viewLine).toContain("npm view");
+    for (const field of ["dist.integrity", "license", "maintainers", "repository.url"]) {
+      expect(viewLine).toContain(field);
+    }
+    expect(viewLine).toMatch(/\btime\b/);
+    for (const word of ["lockfile", "devOptional", "transitive"]) {
+      expect(arch).toContain(word);
+    }
+    expect(body).toContain("^(@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$");
+    expect(section(body, "## Hard rules")).toMatch(/only npm command/i);
+    expect(
+      unguardedLines(
+        body,
+        /\bnpx\b|\bnpm (?:install|ci|run|exec)\b/,
+        /\bnever\b|\bdon't\b|\bno\b/i,
+      ),
+    ).toEqual([]);
+  });
+
+  it("says why when it skips the security-reviewer", () => {
+    const { body } = loadSkill();
+    const arch = section(body, "### A: Architecture and security");
+    const skipLines = arch.split("\n").filter((line) => /\bskip(?:s|ped|ping)?\b/i.test(line));
+    expect(skipLines.length).toBeGreaterThan(0);
+    expect(skipLines.some((line) => /\bwhy\b|reason/i.test(line))).toBe(true);
+  });
 });
