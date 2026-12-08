@@ -16,12 +16,18 @@ const FILE_TOOLS = {
 };
 const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 
+// The git checks don't parse quotes, so message text that only mentions a refused command
+// is refused too; the way out is the same as for text that mentions .env.
+const MESSAGE_TEXT_HINT =
+  " If the command only appears in message text, write the text to a file and pass it with git commit -F <file> or gh … --body-file <file>.";
 const ENV_REASON =
   "Blocked: .env* files hold secrets, and secrets never enter Claude's context. Ask the user to set or check the variable instead.";
 const FORCE_PUSH_REASON =
-  "Blocked: a force push rewrites shared history and can destroy a teammate's commits. Push normally, or ask the user.";
+  "Blocked: a force push rewrites shared history and can destroy a teammate's commits. Push normally, or ask the user." +
+  MESSAGE_TEXT_HINT;
 const FORCE_ADD_REASON =
-  "Blocked: git add -f stages files that .gitignore keeps out, such as ignored secret files. Add the files by name without -f, or ask the user.";
+  "Blocked: git add -f stages files that .gitignore keeps out, such as ignored secret files. Add the files by name without -f, or ask the user." +
+  MESSAGE_TEXT_HINT;
 
 // The one .env* file that holds only variable names (CLAUDE.md), compared in lower case.
 const ENV_EXAMPLE = ".env.example";
