@@ -37,7 +37,8 @@ Read the changed files in full, not just the diff hunks, and the code that calls
 
 ### C: Context
 
-Does the PR do what its issue asks, and nothing else? Use the criteria table from step 1. Flag unrelated changes, a missing `Closes #n`, and a PR body without the AI disclosure the Definition of Done requires.
+Does the PR do what its issue asks, and nothing else? Use the criteria table from step 1. Flag unrelated changes and a missing `Closes #n`. The Definition of Done requires the AI disclosure in the review (this skill's first line), not in the PR.
+A PR body without an AI disclosure is at most a non-blocking consistency note.
 
 ### L: Logic
 
@@ -110,6 +111,7 @@ AI-assisted review: drafted by Claude Code (<model>) with /review-pr and approve
 ## 4. Post with `gh pr review`
 
 1. Post the file exactly as last shown, with the event shown. Edits the user dictates in the approving message itself (for example "post it, but drop the second nit") count as approved: make exactly those edits, then post. If you change any other byte after the user approved it, show it again and wait.
-2. Run `gh pr review $ARGUMENTS --request-changes --body-file <file>` or `gh pr review $ARGUMENTS --comment --body-file <file>`, with the absolute path of the approved file.
-3. **Always `--body-file`, never `--body` or a heredoc:** the text goes through a file so shell quoting can't break the command, and because reviews often name `.env*` files (the Definition of Done security list does). Once #19 (PR #45) is merged, its PreToolUse guard also refuses any shell command that names one, quoted or not, while checking only the path of a Write call.
-4. Show the review URL that `gh` prints, or run `gh pr view $ARGUMENTS --json reviews --jq '.reviews[-1].url'` if it printed none.
+2. Right before posting, run `gh pr view $ARGUMENTS --json headRefOid --jq .headRefOid` again and compare it with the `headRefOid` you reviewed. If it changed, stop: the author pushed after the review, so tell the user and don't post.
+3. Run `gh pr review $ARGUMENTS --request-changes --body-file <file>` or `gh pr review $ARGUMENTS --comment --body-file <file>`, with the absolute path of the approved file.
+4. **Always `--body-file`, never `--body` or a heredoc:** the text goes through a file so shell quoting can't break the command, and because reviews often name `.env*` files (the Definition of Done security list does). Once #19 (PR #45) is merged, its PreToolUse guard also refuses any shell command that names one, quoted or not, while checking only the path of a Write call.
+5. Show the review URL. `gh pr review` usually prints none, and `gh pr view --json reviews` returned nothing on the first real run, so run `gh api repos/{owner}/{repo}/pulls/$ARGUMENTS/reviews --jq '.[-1].html_url'` (`gh` fills in `{owner}/{repo}` from this repo itself).
