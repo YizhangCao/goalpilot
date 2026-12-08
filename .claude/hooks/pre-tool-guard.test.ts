@@ -124,6 +124,10 @@ describe("pre-tool guard", () => {
       "git -c core.x=y add --force .",
       "npm test && git add -f .",
       "git status; git add -f -A",
+      "git add --forc .",
+      "git add --for src/a.ts",
+      "git add --fo .",
+      "git add --f .",
     ])("flags %j", (command) => {
       expect(isForceAdd(command)).toBe(true);
     });
@@ -137,6 +141,9 @@ describe("pre-tool guard", () => {
       "git commit -am fix",
       "git status -f",
       "git push -u origin x",
+      "git add --chmod=+x script.sh",
+      "git add --dry-run .",
+      "git add --forced-name-that-is-not-an-option",
       "",
     ])("does not flag %j", (command) => {
       expect(isForceAdd(command)).toBe(false);
