@@ -1,7 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { commandTouchesEnv, decide, isEnvPath, isForcePush } from "./pre-tool-guard.mjs";
+import {
+  commandTouchesEnv,
+  decide,
+  isEnvPath,
+  isForceAdd,
+  isForcePush,
+} from "./pre-tool-guard.mjs";
 
 const script = fileURLToPath(new URL("./pre-tool-guard.mjs", import.meta.url));
 
@@ -107,6 +113,40 @@ describe("pre-tool guard", () => {
     });
   });
 
+  describe("recognizes git add --force", () => {
+    it.each([
+      "git add -f .",
+      "git add --force src/a.ts",
+      "git add -fA",
+      "git add -Af",
+      "git add -vf x",
+      "git -C ../repo add -f x",
+      "git -c core.x=y add --force .",
+      "npm test && git add -f .",
+      "git status; git add -f -A",
+    ])("flags %j", (command) => {
+      expect(isForceAdd(command)).toBe(true);
+    });
+
+    it.each([
+      "git add .",
+      "git add -A",
+      "git add -p",
+      "git add -u src",
+      "git add -- -f",
+      "git commit -am fix",
+      "git status -f",
+      "git push -u origin x",
+      "",
+    ])("does not flag %j", (command) => {
+      expect(isForceAdd(command)).toBe(false);
+    });
+
+    it.each([undefined, null, 1])("does not flag non-string %j", (command) => {
+      expect(isForceAdd(command)).toBe(false);
+    });
+  });
+
   describe("refuses file tools that name a .env file and says why", () => {
     it.each([
       { tool_name: "Read", tool_input: { file_path: ".env" } },
@@ -196,6 +236,21 @@ describe("pre-tool guard", () => {
     });
   });
 
+  describe("refuses git add --force and says why", () => {
+    it.each([
+      { tool_name: "Bash", tool_input: { command: "git add -f -A" } },
+      { tool_name: "Bash", tool_input: { command: "git add --force ." } },
+      { tool_name: "PowerShell", tool_input: { command: "git add -f -A" } },
+      { tool_name: "PowerShell", tool_input: { command: "git add --force ." } },
+    ])("refuses %j", (input) => {
+      const result = decide(input);
+      expect(result.allow).toBe(false);
+      if (result.allow) return;
+      expect(result.reason).toMatch(/ignored/i);
+      expect(result.reason).toMatch(/\.gitignore/);
+    });
+  });
+
   describe("allows everything else", () => {
     it.each([
       { tool_name: "Read", tool_input: { file_path: "src/a.ts" } },
@@ -208,6 +263,7 @@ describe("pre-tool guard", () => {
       { tool_name: "Bash", tool_input: { command: "npm install dotenv" } },
       { tool_name: "Bash", tool_input: { command: "npx prisma migrate dev" } },
       { tool_name: "Bash", tool_input: { command: "npm run test:int" } },
+      { tool_name: "Bash", tool_input: { command: "git add -A" } },
       { tool_name: "Bash", tool_input: { command: "git push -u origin feature/19-x" } },
       { tool_name: "PowerShell", tool_input: { command: "git push -u origin x" } },
       { tool_name: "WebSearch", tool_input: { query: ".env" } },
