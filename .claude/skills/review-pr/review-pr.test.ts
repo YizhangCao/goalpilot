@@ -385,4 +385,41 @@ describe("/review-pr skill", () => {
     expect(rule).toContain("PR body");
     expect(rule).toMatch(/generated/i);
   });
+
+  it("has an optional Owner's answers section in the template, used only on the reviewer's own PR and left out on a partner's PR", () => {
+    const { body } = loadSkill();
+    const template = /```[\w-]*\n(?:[ \t]*\n)*(AI-assisted review:[\s\S]*?)\n```/.exec(body);
+    expect(template).not.toBeNull();
+    expect(template?.[1] ?? "").toMatch(/^## Owner['’]s answers/m);
+    const outside = body.replace(template?.[0] ?? "", "");
+    const rule = blocks(outside).find((b) => /Owner['’]s answers/.test(b)) ?? "";
+    expect(rule).toMatch(/own PR/i);
+    expect(rule).toMatch(/partner/i);
+  });
+
+  it("on the reviewer's own PR posts --comment with one line under the verdict saying why, and that the blocking findings still stand", () => {
+    const { body } = loadSkill();
+    const candidates = blocks(body).filter(
+      (b) => /own (PR|pull request)/i.test(b) && b.includes("--comment"),
+    );
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(candidates.some((b) => /under the verdict/i.test(b) && /still stand/i.test(b))).toBe(
+      true,
+    );
+  });
+
+  it("lists what the author must fix or answer before merge separately from the review body", () => {
+    const { body } = loadSkill();
+    const draft = section(body, "## 3.");
+    expect(draft).toContain("must fix or answer");
+    const lines = draft.split("\n").filter((line) => line.includes("must fix or answer"));
+    expect(lines.some((line) => /separate/i.test(line))).toBe(true);
+  });
+
+  it("says the review is also the partner review when the PR is the other team member's", () => {
+    const { body } = loadSkill();
+    expect(body).toContain("This is also the partner review");
+    const line = body.split("\n").find((l) => l.includes("This is also the partner review")) ?? "";
+    expect(line).toMatch(/other team member|partner's PR/i);
+  });
 });
