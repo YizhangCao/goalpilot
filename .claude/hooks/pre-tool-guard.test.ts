@@ -258,6 +258,8 @@ describe("pre-tool guard", () => {
       if (result.allow) return;
       expect(result.reason).toMatch(/force push/i);
       expect(result.reason).toMatch(/history/i);
+      expect(result.reason).toMatch(/git commit -F/);
+      expect(result.reason).toMatch(/--body-file/);
     });
   });
 
@@ -273,6 +275,8 @@ describe("pre-tool guard", () => {
       if (result.allow) return;
       expect(result.reason).toMatch(/ignored/i);
       expect(result.reason).toMatch(/\.gitignore/);
+      expect(result.reason).toMatch(/git commit -F/);
+      expect(result.reason).toMatch(/--body-file/);
     });
   });
 
