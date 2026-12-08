@@ -33,6 +33,40 @@ function unguardedLines(body: string, forbidden: RegExp, guard: RegExp = /\bneve
   );
 }
 
+// The text from `heading` (matched with startsWith) up to the next heading of the same or
+// higher level. Headings inside fenced code (the review template) are ignored.
+function section(body: string, heading: string) {
+  const lines = body.split("\n");
+  let inFence = false;
+  let start = -1;
+  let level = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const h = /^(#{1,6})\s/.exec(line);
+    if (!h) continue;
+    if (start === -1) {
+      if (line.startsWith(heading)) {
+        start = i;
+        level = h[1].length;
+      }
+    } else if (h[1].length <= level) {
+      return lines.slice(start, i).join("\n");
+    }
+  }
+  return start === -1 ? "" : lines.slice(start).join("\n");
+}
+
+// Paragraphs and top-level list items: split at blank lines and before any line that starts
+// a new top-level bullet or numbered item (indented sub-items stay with their parent).
+function blocks(text: string) {
+  return text.split(/\n[ \t]*\n|\n(?=(?:[-*+]|\d+\.)[ \t])/);
+}
+
 describe("/review-pr skill", () => {
   it("is named review-pr, takes a PR number and can only be started by the user", () => {
     const { frontmatter } = loadSkill();
@@ -176,15 +210,66 @@ describe("/review-pr skill", () => {
     expect(body).toMatch(/show it again and wait/i);
   });
 
-  it("puts a changed file's path into a command only if it is in a safe character set, always single-quoted", () => {
+  it("puts a changed file's path into a command only if it passes a path rule that allows Next.js route folders and rejects shell metacharacters, always single-quoted", () => {
     const { body } = loadSkill();
-    expect(body).toContain("^[A-Za-z0-9._/@+-]+$");
+    const ruleLine = body.split("\n").find((line) => line.includes("Path rule")) ?? "";
+    const spans = [...ruleLine.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    const pattern = spans.find((span) => span.startsWith("^") && span.endsWith("$"));
+    expect(pattern).toBeDefined();
+    const rule = new RegExp(pattern ?? "(?!)");
+    const mustAccept = [
+      "src/lib/x.ts",
+      "src/app/api/goals/[id]/route.int.test.ts",
+      "src/app/blog/[...slug]/page.tsx",
+      "src/app/shop/[[...slug]]/page.tsx",
+      "src/app/(marketing)/about/page.tsx",
+      "src/app/@modal/page.tsx",
+      ".github/workflows/ci.yml",
+    ];
+    const mustReject = [
+      "a'b.ts",
+      "a$(x).ts",
+      "a`b.ts",
+      "a b.ts",
+      "a\nb.ts",
+      "src/[a b]/x.ts",
+      "src/[$x]/x.ts",
+      "src/(a'b)/x.ts",
+      "src/[id/x.ts",
+      "",
+    ];
+    expect(mustAccept.filter((path) => !rule.test(path))).toEqual([]);
+    expect(mustReject.filter((path) => rule.test(path))).toEqual([]);
     expect(body).toMatch(/single-quote/i);
     expect(body).toMatch(/git show '[^'\n]*:[^'\n]*'/);
-    const lines = body.split("\n");
-    const otherCharacter = lines.find((line) => /any other character/i.test(line)) ?? "";
+    const otherCharacter = body.split("\n").find((line) => /any other character/i.test(line)) ?? "";
     expect(otherCharacter).toMatch(/gh pr diff/);
     expect(otherCharacter).toMatch(/finding/i);
+  });
+
+  it("tests a guard only by copying it into a scratchpad script and diffing the copy against the original line, never importing the PR's code", () => {
+    const { body } = loadSkill();
+    const hardRules = section(body, "## Hard rules");
+    const guardRule =
+      blocks(hardRules).find((b) => /scratchpad/i.test(b) && /\bcop(?:y|ies)\b/i.test(b)) ?? "";
+    expect(guardRule).toMatch(/scratchpad/i);
+    expect(guardRule).toMatch(/\bdiff/i);
+    expect(guardRule).toMatch(/\bnever\b[^\n]*\bimport/i);
+  });
+
+  it("marks a probe that is denied as unconfirmed", () => {
+    const { body } = loadSkill();
+    const hardRules = section(body, "## Hard rules");
+    const rule = blocks(hardRules).find((b) => /\bdenied\b/i.test(b)) ?? "";
+    expect(rule).toMatch(/denied/i);
+    expect(rule).toMatch(/unconfirmed/i);
+  });
+
+  it("counts edits the user dictates in the approving message as approved and shows any other change again", () => {
+    const { body } = loadSkill();
+    const rule = blocks(body).find((b) => /approving message/i.test(b)) ?? "";
+    expect(rule).toMatch(/approving message/i);
+    expect(rule).toMatch(/show it again/i);
   });
 
   it("reads the PR at the exact commit that was diffed", () => {
