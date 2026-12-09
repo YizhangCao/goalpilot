@@ -181,3 +181,48 @@ describe("every block ends before the goal's target date", () => {
     );
   });
 });
+
+const isUnfinished = (goal: PlannerGoal) => goal.status !== "done" && goal.progress <= 90;
+
+describe("no suggestion when there's no free time", () => {
+  it("a goal due less than 30 minutes after now gets no block and is unplaced", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const result = planBlocks(input);
+        for (const goal of input.goals.filter(isUnfinished)) {
+          if (goal.targetDate.getTime() >= input.now.getTime() + 30 * MINUTE) continue;
+          expect(result.blocks.filter((block) => block.goalId === goal.id)).toEqual([]);
+          expect(result.unplaced).toContainEqual({ goalId: goal.id, reason: "no_free_time" });
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it("a fully busy calendar returns no blocks and lists every unfinished goal", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (generated) => {
+        const input = { ...generated, busy: [generated.window] };
+        const result = planBlocks(input);
+        expect(result.blocks).toEqual([]);
+        for (const goal of input.goals.filter(isUnfinished)) {
+          expect(result.unplaced).toContainEqual({ goalId: goal.id, reason: "no_free_time" });
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it("an unplaced goal has no block", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const result = planBlocks(input);
+        for (const { goalId, reason } of result.unplaced) {
+          expect(reason).toBe("no_free_time");
+          expect(result.blocks.some((block) => block.goalId === goalId)).toBe(false);
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});

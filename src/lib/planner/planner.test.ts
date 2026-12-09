@@ -150,6 +150,51 @@ describe("blocks within working hours", () => {
   });
 });
 
+describe("no suggestion when there's no free time", () => {
+  const wholeWindow = range("2026-12-14T09:00:00", "2026-12-21T09:00:00");
+
+  it("returns no blocks for a fully busy calendar and lists the goal as no_free_time", () => {
+    expect(planBlocks(baseInput({ busy: [wholeWindow] }))).toEqual({
+      blocks: [],
+      unplaced: [{ goalId: GOAL_A, reason: "no_free_time" }],
+    });
+  });
+
+  it("gives no block when the only gap is shorter than 30 minutes", () => {
+    const result = planBlocks(
+      baseInput({
+        busy: [
+          range("2026-12-14T09:00:00", "2026-12-14T12:00:00"),
+          range("2026-12-14T12:20:00", "2026-12-21T09:00:00"),
+        ],
+      }),
+    );
+    expect(result.blocks).toEqual([]);
+    expect(result.unplaced).toEqual([{ goalId: GOAL_A, reason: "no_free_time" }]);
+  });
+
+  it("gives no block when less than 30 minutes are free before the target date", () => {
+    const result = planBlocks(
+      baseInput({ goals: [{ id: GOAL_A, targetDate: utc("2026-12-14T09:20:00"), progress: 0 }] }),
+    );
+    expect(result.blocks).toEqual([]);
+    expect(result.unplaced).toEqual([{ goalId: GOAL_A, reason: "no_free_time" }]);
+  });
+
+  it("lists only the goals that got no block at all", () => {
+    const result = planBlocks(
+      baseInput({
+        goals: [
+          { id: GOAL_A, targetDate: utc("2026-12-18T18:00:00"), progress: 0 },
+          { id: GOAL_B, targetDate: utc("2026-12-13T18:00:00"), progress: 0 },
+        ],
+      }),
+    );
+    expect(result.blocks.some((block) => block.goalId === GOAL_A)).toBe(true);
+    expect(result.unplaced).toEqual([{ goalId: GOAL_B, reason: "no_free_time" }]);
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({
