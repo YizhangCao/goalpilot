@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { AuditEvent, Prisma } from "@/generated/prisma/client";
-import { auditEntrySchema } from "@/lib/schemas/audit";
+import { auditEntrySchema, auditEventTypeSchema, type AuditEventType } from "@/lib/schemas/audit";
 import { db } from "@/server/db";
 
 export type { AuditEvent };
@@ -25,7 +25,17 @@ export async function append(
   return tx.auditEvent.create({ data: { ownerId: owner, ...entry } });
 }
 
-export async function list(ownerId: string): Promise<AuditEvent[]> {
+const listOptionsSchema = z.object({ type: auditEventTypeSchema.optional() });
+
+/** The owner's audit entries, newest first, optionally of one type. */
+export async function list(
+  ownerId: string,
+  options: { type?: AuditEventType } = {},
+): Promise<AuditEvent[]> {
   const owner = ownerIdSchema.parse(ownerId);
-  return db.auditEvent.findMany({ where: { ownerId: owner } });
+  const { type } = listOptionsSchema.parse(options);
+  return db.auditEvent.findMany({
+    where: { ownerId: owner, ...(type && { type }) },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
 }
