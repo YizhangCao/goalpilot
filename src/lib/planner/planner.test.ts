@@ -266,6 +266,47 @@ describe("urgency order", () => {
   });
 });
 
+describe("need follows remaining progress", () => {
+  const plannedMinutes = (input: PlannerInput) =>
+    planBlocks(input).blocks.reduce(
+      (sum, block) => sum + (block.end.getTime() - block.start.getTime()) / 60_000,
+      0,
+    );
+  const withGoal = (goal: Partial<PlannerInput["goals"][number]>) =>
+    baseInput({
+      goals: [{ id: GOAL_A, targetDate: utc("2026-12-21T09:00:00"), progress: 0, ...goal }],
+    });
+
+  it("spreads an unstarted goal over one 60-minute block a day while the window lasts", () => {
+    // 7 working days in the window, 10 h of need: the window is the limit.
+    expect(plannedMinutes(withGoal({ progress: 0 }))).toBe(7 * 60);
+  });
+
+  it("plans 80% progress as 2 hours, 20% of the 10-hour budget", () => {
+    expect(plannedMinutes(withGoal({ progress: 80 }))).toBe(120);
+  });
+
+  it("plans 95% progress as one 30-minute block", () => {
+    const { blocks } = planBlocks(withGoal({ progress: 95 }));
+    expect(blocks.map((block) => (block.end.getTime() - block.start.getTime()) / 60_000)).toEqual([
+      30,
+    ]);
+  });
+
+  it("uses a custom effort budget", () => {
+    expect(plannedMinutes({ ...withGoal({ progress: 0 }), settings: { effortHours: 3 } })).toBe(
+      180,
+    );
+  });
+
+  it.each([
+    ["at 100% progress", { progress: 100 }],
+    ["with status done", { progress: 40, status: "done" as const }],
+  ])("gives no block to a goal %s and does not list it as unplaced", (_, goal) => {
+    expect(planBlocks(withGoal(goal))).toEqual({ blocks: [], unplaced: [] });
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({

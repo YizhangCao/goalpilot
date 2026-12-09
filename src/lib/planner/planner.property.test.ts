@@ -221,6 +221,27 @@ describe("urgency order", () => {
   });
 });
 
+describe("need follows remaining progress", () => {
+  it("a goal's planned time never exceeds its share of the 10-hour budget", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const { blocks, unplaced } = planBlocks(input);
+        for (const goal of input.goals) {
+          const planned = blocks
+            .filter((block) => block.goalId === goal.id)
+            .reduce((sum, block) => sum + block.end.getTime() - block.start.getTime(), 0);
+          expect(planned).toBeLessThanOrEqual(((100 - goal.progress) / 100) * 10 * 60 * MINUTE);
+          if (goal.progress >= 100 || goal.status === "done") {
+            expect(planned).toBe(0);
+            expect(unplaced.some((item) => item.goalId === goal.id)).toBe(false);
+          }
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
 const isUnfinished = (goal: PlannerGoal) => goal.status !== "done" && goal.progress <= 90;
 
 describe("no suggestion when there's no free time", () => {
