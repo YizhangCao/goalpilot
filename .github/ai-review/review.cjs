@@ -90,10 +90,47 @@ function buildPrompt({ title, body, criteria, diff }) {
   return { system: SYSTEM_PROMPT, user };
 }
 
+// Hidden marker that identifies the one comment this workflow keeps updated.
+const MARKER = "<!-- goalpilot-ai-review -->";
+const BOT_LOGIN = "github-actions[bot]";
+// GitHub rejects comment bodies over 65,536 characters; leave room for the header.
+const MAX_REVIEW_CHARS = 60_000;
+
+// A zero-width space after "@" stops GitHub from notifying anyone the model names.
+function breakMentions(text) {
+  return text.replace(/@(?=[A-Za-z0-9])/g, "@​");
+}
+
+function disclosure(model) {
+  return `> **AI disclosure:** this review was written by Google Gemini (\`${model}\`) in CI. It is automated, not a human review.`;
+}
+
+// Model output is untrusted text: it only ever becomes a comment body.
+function buildComment({ model, review }) {
+  let text = breakMentions(String(review).replaceAll(MARKER, "")).trim();
+  if (text.length > MAX_REVIEW_CHARS) {
+    text = `${text.slice(0, MAX_REVIEW_CHARS)}\n\n[review truncated]`;
+  }
+  return `${disclosure(model)}\n\n${text}\n\n${MARKER}`;
+}
+
+// Only a comment the workflow itself wrote counts, so quoting the marker in a
+// human comment can't make the workflow overwrite it.
+function planUpsert(comments) {
+  const own = comments.find(
+    (comment) => comment.user?.login === BOT_LOGIN && comment.body?.includes(MARKER),
+  );
+  return own ? { action: "update", commentId: own.id } : { action: "create" };
+}
+
 module.exports = {
+  MARKER,
+  breakMentions,
+  buildComment,
   buildGeminiRequest,
   buildPrompt,
   extractAcceptanceCriteria,
   findLinkedIssue,
+  planUpsert,
   truncateDiff,
 };
