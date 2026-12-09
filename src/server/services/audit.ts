@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { AuditEvent } from "@/generated/prisma/client";
+import type { AuditEvent, Prisma } from "@/generated/prisma/client";
 import { auditEntrySchema } from "@/lib/schemas/audit";
 import { db } from "@/server/db";
 
@@ -10,10 +10,19 @@ export type { AuditEvent };
 // only creates and reads rows. There is deliberately no update or delete.
 const ownerIdSchema = z.string().min(1);
 
-export async function append(ownerId: string, input: unknown): Promise<AuditEvent> {
+/**
+ * Appends an audit row through the caller's client. Pass the transaction
+ * client (`tx` inside `db.$transaction`) so the row commits or rolls back
+ * together with the action it records.
+ */
+export async function append(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  input: unknown,
+): Promise<AuditEvent> {
   const owner = ownerIdSchema.parse(ownerId);
   const entry = auditEntrySchema.parse(input);
-  return db.auditEvent.create({ data: { ownerId: owner, ...entry } });
+  return tx.auditEvent.create({ data: { ownerId: owner, ...entry } });
 }
 
 export async function list(ownerId: string): Promise<AuditEvent[]> {
