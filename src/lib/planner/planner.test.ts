@@ -423,6 +423,17 @@ describe("rejects malformed input instead of planning from it", () => {
     });
   });
 
+  describe("busy and pending ranges must be valid dates", () => {
+    const broken = [{ start: utc("2026-12-14T09:00:00"), end: new Date(NaN) }];
+
+    it.each([
+      ["busy", { busy: broken }],
+      ["pending", { pending: broken }],
+    ])("rejects a %s range with an invalid date instead of treating it as free", (_, overrides) => {
+      expect(() => planBlocks(baseInput(overrides))).toThrow(/busy or pending/);
+    });
+  });
+
   describe("working hours must be real times of one day", () => {
     it.each([
       ["09:00", "40:00"],
