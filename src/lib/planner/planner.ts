@@ -85,10 +85,17 @@ export function planBlocks(input: PlannerInput): PlanResult {
   const blocks: PlannedBlock[] = [];
 
   for (const goal of input.goals) {
-    const slot = free.find((candidate) => candidate.start < candidate.end);
+    // A slot that straddles the target date is cut at it.
+    const slot = free.find(
+      (candidate) => candidate.start < candidate.end && candidate.start < goal.targetDate,
+    );
     if (!slot) continue;
     const end = new Date(
-      Math.min(slot.start.getTime() + BLOCK_MINUTES * MINUTE, slot.end.getTime()),
+      Math.min(
+        slot.start.getTime() + BLOCK_MINUTES * MINUTE,
+        slot.end.getTime(),
+        goal.targetDate.getTime(),
+      ),
     );
     blocks.push({ goalId: goal.id, start: slot.start, end, reason: "Free time" });
     slot.start = end;
