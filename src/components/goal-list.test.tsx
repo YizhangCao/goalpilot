@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockFetch, refresh } from "../../test/router-mock";
+import { GoalForm } from "./goal-form";
 import { GoalList } from "./goal-list";
 import type { GoalView } from "./goal-view";
 
@@ -58,6 +59,51 @@ describe("GoalList", () => {
     expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
   });
 
+  it.each(["click", "Enter"])(
+    "moves focus to the Title field when the edit form opens (%s on Edit)",
+    async (how) => {
+      const user = userEvent.setup();
+      render(<GoalList goals={goals} />);
+
+      const edit = within(item("Finish thesis")).getByRole("button", { name: "Edit" });
+      if (how === "click") {
+        await user.click(edit);
+      } else {
+        edit.focus();
+        await user.keyboard("{Enter}");
+      }
+
+      const form = screen.getByRole("form", { name: "Edit goal" });
+      expect(within(form).getByLabelText("Title")).toHaveFocus();
+    },
+  );
+
+  it("moves focus to the goal's Edit button after a successful Save", async () => {
+    mockFetch(200, { ...goals[0], progress: 50 });
+    const user = userEvent.setup();
+    render(<GoalList goals={goals} />);
+
+    await user.click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
+    const form = screen.getByRole("form", { name: "Edit goal" });
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
+    expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
+  it("moves focus to the goal's Edit button after Cancel", async () => {
+    const user = userEvent.setup();
+    render(<GoalList goals={goals} />);
+
+    await user.click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
+    const form = screen.getByRole("form", { name: "Edit goal" });
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
+    expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+  });
+
   it("does nothing when the delete confirmation is dismissed", async () => {
     const fetchMock = mockFetch(204);
     vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -71,6 +117,17 @@ describe("GoalList", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("leaves focus on Delete when the delete confirmation is dismissed", async () => {
+    mockFetch(204);
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<GoalList goals={goals} />);
+
+    const del = within(item("Finish thesis")).getByRole("button", { name: "Delete" });
+    await userEvent.setup().click(del);
+
+    expect(del).toHaveFocus();
+  });
+
   it.each([204, 404])("DELETEs after confirming and refreshes (status %i)", async (status) => {
     const fetchMock = mockFetch(status);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -82,6 +139,37 @@ describe("GoalList", () => {
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith(`/api/goals/${goals[0].id}`, { method: "DELETE" });
+  });
+
+  describe("focus after a confirmed delete", () => {
+    async function deleteGoal(list: GoalView[], title: string) {
+      mockFetch(204);
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      render(
+        <>
+          <GoalForm mode="create" />
+          <GoalList goals={list} />
+        </>,
+      );
+      await userEvent.setup().click(within(item(title)).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    }
+
+    it("moves to the next goal's Edit button", async () => {
+      await deleteGoal(goals, "Finish thesis");
+      expect(within(item("<b>Not HTML</b>")).getByRole("button", { name: "Edit" })).toHaveFocus();
+    });
+
+    it("moves to the previous goal's Edit button when the last goal is deleted", async () => {
+      await deleteGoal(goals, "<b>Not HTML</b>");
+      expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+    });
+
+    it("moves to the New goal Title field when the list becomes empty", async () => {
+      await deleteGoal([goals[0]], "Finish thesis");
+      const newGoal = screen.getByRole("form", { name: "New goal" });
+      expect(within(newGoal).getByLabelText("Title")).toHaveFocus();
+    });
   });
 
   it("shows an error when the delete fails", async () => {
