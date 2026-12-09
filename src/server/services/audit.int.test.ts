@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import { db } from "@/server/db";
-import { append } from "./audit";
+import { append, list } from "./audit";
 
 const ALICE = "owner-alice";
 
@@ -78,5 +79,57 @@ describe("append", () => {
     ).rejects.toThrow("the recorded action failed");
 
     expect(await db.auditEvent.count()).toBe(0);
+  });
+});
+
+describe("list", () => {
+  const BOB = "owner-bob";
+
+  async function seed(ownerId: string, type: "read" | "decision", at: string) {
+    return db.auditEvent.create({
+      data: { ownerId, type, summary: { seededAt: at }, createdAt: new Date(at) },
+    });
+  }
+
+  beforeEach(async () => {
+    await seed(ALICE, "read", "2026-12-09T09:00:00.000Z");
+    await seed(ALICE, "decision", "2026-12-09T11:00:00.000Z");
+    await seed(ALICE, "read", "2026-12-09T10:00:00.000Z");
+    await seed(BOB, "read", "2026-12-09T12:00:00.000Z");
+  });
+
+  it("returns only the owner's entries", async () => {
+    const alice = await list(ALICE);
+    expect(alice).toHaveLength(3);
+    expect(alice.every((event) => event.ownerId === ALICE)).toBe(true);
+  });
+
+  it("does not show user A's entries to user B", async () => {
+    const bob = await list(BOB);
+    expect(bob).toHaveLength(1);
+    expect(bob.map((event) => event.ownerId)).toEqual([BOB]);
+    expect(await list("owner-carol")).toEqual([]);
+  });
+
+  it("returns entries newest first", async () => {
+    const alice = await list(ALICE);
+    expect(alice.map((event) => event.createdAt.toISOString())).toEqual([
+      "2026-12-09T11:00:00.000Z",
+      "2026-12-09T10:00:00.000Z",
+      "2026-12-09T09:00:00.000Z",
+    ]);
+  });
+
+  it("filters by type", async () => {
+    const reads = await list(ALICE, { type: "read" });
+    expect(reads.map((event) => [event.type, event.createdAt.toISOString()])).toEqual([
+      ["read", "2026-12-09T10:00:00.000Z"],
+      ["read", "2026-12-09T09:00:00.000Z"],
+    ]);
+    expect(await list(BOB, { type: "decision" })).toEqual([]);
+  });
+
+  it("rejects an unknown type filter", async () => {
+    await expect(list(ALICE, { type: "update" as never })).rejects.toBeInstanceOf(ZodError);
   });
 });
