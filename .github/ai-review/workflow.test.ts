@@ -70,4 +70,32 @@ describe("AI review workflow", () => {
       expect(workflowText()).not.toMatch(/gemini-cli|run-gemini/i);
     });
   });
+
+  describe("auth and permissions", () => {
+    it("grants only contents: read, pull-requests: write, issues: read", () => {
+      const workflow = loadWorkflow();
+      expect(workflow.permissions).toEqual({
+        contents: "read",
+        "pull-requests": "write",
+        issues: "read",
+      });
+      for (const job of Object.values(workflow.jobs ?? {})) {
+        expect(job.permissions).toBeUndefined();
+      }
+    });
+
+    it("uses no secret other than GEMINI_API_KEY, and only in the review step's env", () => {
+      const secrets = [...workflowText().matchAll(/secrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(
+        (match) => match[1],
+      );
+      expect(secrets).toEqual(["GEMINI_API_KEY"]);
+
+      const withSecret = allSteps().filter((step) =>
+        JSON.stringify(step).includes("secrets.GEMINI_API_KEY"),
+      );
+      expect(withSecret).toHaveLength(1);
+      expect(withSecret[0].uses).toMatch(/^actions\/github-script@/);
+      expect(withSecret[0].env?.GEMINI_API_KEY).toBe("${{ secrets.GEMINI_API_KEY }}");
+    });
+  });
 });

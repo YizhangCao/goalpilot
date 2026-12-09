@@ -23,4 +23,14 @@ describe("AI review script", () => {
       expect(body).not.toHaveProperty("toolConfig");
     });
   });
+
+  describe("auth", () => {
+    it("sends the key in the x-goog-api-key header, never in the URL or body", () => {
+      const { url, init } = buildGeminiRequest(baseRequest);
+      expect(init.headers["x-goog-api-key"]).toBe("test-key-not-real");
+      expect(url).not.toContain("test-key-not-real");
+      expect(url).not.toContain("key=");
+      expect(init.body).not.toContain("test-key-not-real");
+    });
+  });
 });
