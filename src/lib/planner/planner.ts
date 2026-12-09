@@ -192,6 +192,9 @@ export const MAX_WINDOW_DAYS = 31;
 
 const isValidDate = (date: Date) => Number.isFinite(date.getTime());
 
+/** "HH:MM" from 00:00 to 23:59. */
+const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 /**
  * Fails closed on input the planner can't plan from safely. Messages are fixed and never echo
  * the input, so callers can log them.
@@ -206,6 +209,14 @@ function assertValidInput(input: PlannerInput): void {
     window.end.getTime() - window.start.getTime() > MAX_WINDOW_DAYS * DAY
   ) {
     throw new RangeError("Invalid planning window");
+  }
+  const hours = input.workingHours ?? DEFAULT_WORKING_HOURS;
+  if (
+    !TIME_OF_DAY.test(hours.start) ||
+    !TIME_OF_DAY.test(hours.end) ||
+    parseTime(hours.start) >= parseTime(hours.end)
+  ) {
+    throw new RangeError("Invalid working hours");
   }
 }
 
