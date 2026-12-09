@@ -46,6 +46,17 @@ describe("POST /api/goals", () => {
     expect(await db.goal.count()).toBe(0);
   });
 
+  it.each([
+    [150, "Progress must be between 0 and 100"],
+    [12.5, "Progress must be a whole number"],
+  ])("returns the plain progress message in fields.progress (%j)", async (progress, message) => {
+    const res = await POST(post({ title: "Ship MVP", targetDate: "2026-12-20", progress }));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).fields.progress).toEqual([message]);
+    expect(await db.goal.count()).toBe(0);
+  });
+
   it("returns 400 for a malformed JSON body", async () => {
     const res = await POST(post("{not json"));
     expect(res.status).toBe(400);

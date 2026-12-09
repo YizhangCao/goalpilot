@@ -48,6 +48,17 @@ describe("PATCH /api/goals/[id]", () => {
     expect((await PATCH(patch(goalId, "{oops"), ctx(goalId))).status).toBe(400);
   });
 
+  it.each([
+    [150, "Progress must be between 0 and 100"],
+    [12.5, "Progress must be a whole number"],
+  ])("returns the plain progress message in fields.progress (%j)", async (progress, message) => {
+    const res = await PATCH(patch(goalId, { progress }), ctx(goalId));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).fields.progress).toEqual([message]);
+    expect((await db.goal.findUniqueOrThrow({ where: { id: goalId } })).progress).toBe(0);
+  });
+
   it("returns 400 for a malformed id", async () => {
     const res = await PATCH(patch("not-a-cuid!", { progress: 10 }), ctx("not-a-cuid!"));
     expect(res.status).toBe(400);

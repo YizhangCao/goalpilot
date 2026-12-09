@@ -140,3 +140,26 @@ describe("GoalForm (edit)", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("GoalForm progress errors", () => {
+  it.each([
+    ["New goal", "Add goal", () => render(<GoalForm mode="create" />)],
+    ["Edit goal", "Save", () => render(<GoalForm mode="edit" goal={goal} onDone={vi.fn()} />)],
+  ])(
+    "on the %s form, marks Progress invalid and describes it with the message",
+    async (_form, submit, renderForm) => {
+      const message = "Progress must be between 0 and 100";
+      mockFetch(400, { error: "Invalid input", fields: { progress: [message] } });
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.click(screen.getByRole("button", { name: submit }));
+
+      const error = await screen.findByText(message);
+      const input = screen.getByLabelText("Progress");
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(error.id).not.toBe("");
+      expect(input.getAttribute("aria-describedby")).toBe(error.id);
+    },
+  );
+});
