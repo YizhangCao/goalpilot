@@ -230,7 +230,8 @@ describe("need follows remaining progress", () => {
           const planned = blocks
             .filter((block) => block.goalId === goal.id)
             .reduce((sum, block) => sum + block.end.getTime() - block.start.getTime(), 0);
-          expect(planned).toBeLessThanOrEqual(((100 - goal.progress) / 100) * 10 * 60 * MINUTE);
+          // Multiply before dividing so the share stays a whole number of milliseconds.
+          expect(planned).toBeLessThanOrEqual(((100 - goal.progress) * 10 * 60 * MINUTE) / 100);
           if (goal.progress >= 100 || goal.status === "done") {
             expect(planned).toBe(0);
             expect(unplaced.some((item) => item.goalId === goal.id)).toBe(false);
