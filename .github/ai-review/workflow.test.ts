@@ -105,4 +105,39 @@ describe("AI review workflow", () => {
       expect(reviewStep?.["continue-on-error"]).toBe(true);
     });
   });
+
+  describe("PR text and diff are data", () => {
+    it("has no pull_request_target trigger", () => {
+      expect(Object.keys(loadWorkflow().on ?? {})).not.toContain("pull_request_target");
+      expect(workflowText()).not.toContain("pull_request_target");
+    });
+
+    it("runs no shell step, so no npm, npx or install step", () => {
+      const steps = allSteps();
+      expect(steps.filter((step) => step.run !== undefined)).toEqual([]);
+      expect(workflowText()).not.toMatch(/\b(npm|npx|yarn|pnpm)\b/);
+    });
+
+    it("checks out only .github/ai-review without credentials", () => {
+      const checkouts = allSteps().filter((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkouts).toHaveLength(1);
+      expect(checkouts[0].with).toMatchObject({
+        "sparse-checkout": ".github/ai-review",
+        "sparse-checkout-cone-mode": false,
+        "persist-credentials": false,
+      });
+      expect(checkouts[0].with).not.toHaveProperty("ref");
+    });
+
+    it("puts no PR title, body or head ref expressions in any step", () => {
+      const expressions = [...workflowText().matchAll(/\$\{\{\s*(.*?)\s*\}\}/g)].map(
+        (match) => match[1],
+      );
+      for (const expression of expressions) {
+        expect(["github.event.pull_request.number", "secrets.GEMINI_API_KEY"]).toContain(
+          expression,
+        );
+      }
+    });
+  });
 });
