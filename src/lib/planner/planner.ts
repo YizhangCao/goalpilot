@@ -110,7 +110,6 @@ interface DayRange extends TimeRange {
 function workingRanges(range: TimeRange, hours: WorkingHours, format: Formatter): DayRange[] {
   const startMinutes = parseTime(hours.start);
   const endMinutes = parseTime(hours.end);
-  if (!(startMinutes < endMinutes)) return [];
 
   const first = localFields(range.start.getTime(), format);
   const ranges: DayRange[] = [];
