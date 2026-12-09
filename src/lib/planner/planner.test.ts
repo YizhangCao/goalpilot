@@ -354,6 +354,22 @@ describe("reasons from facts only", () => {
   });
 });
 
+describe("deterministic", () => {
+  it("gives the same plan for the same calendar, goals and time, run after run", () => {
+    const input = baseInput({
+      busy: [range("2026-12-14T09:00:00", "2026-12-14T12:00:00")],
+      pending: [range("2026-12-15T09:00:00", "2026-12-15T10:00:00")],
+      goals: [
+        { id: GOAL_A, targetDate: utc("2026-12-18T18:00:00"), progress: 30 },
+        { id: GOAL_B, targetDate: utc("2026-12-16T12:00:00"), progress: 70 },
+      ],
+    });
+    const runs = [planBlocks(input), planBlocks(input), planBlocks(input)];
+    expect(runs[1]).toEqual(runs[0]);
+    expect(runs[2]).toEqual(runs[0]);
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({

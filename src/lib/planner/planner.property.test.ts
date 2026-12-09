@@ -259,6 +259,35 @@ describe("reasons from facts only", () => {
   });
 });
 
+/** A deep copy with fresh Date objects, so nothing is shared with the original input. */
+function copyInput(input: PlannerInput): PlannerInput {
+  return structuredClone(input);
+}
+
+describe("deterministic", () => {
+  it("the same input always gives deep-equal output", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const first = planBlocks(input);
+        expect(planBlocks(input)).toEqual(first);
+        expect(planBlocks(copyInput(input))).toEqual(first);
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it("never changes its input", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const before = copyInput(input);
+        planBlocks(input);
+        expect(input).toEqual(before);
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
 const isUnfinished = (goal: PlannerGoal) => goal.status !== "done" && goal.progress <= 90;
 
 describe("no suggestion when there's no free time", () => {
