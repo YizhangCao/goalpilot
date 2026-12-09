@@ -68,3 +68,26 @@ describe("AuditList", () => {
     );
   });
 });
+
+describe("AuditList plain text", () => {
+  it("renders summary values as plain text", () => {
+    const markup = '<img src="x" onerror="alert(1)"><b>bold</b>';
+    const { container } = render(
+      <AuditList
+        entries={[
+          {
+            id: "cjld2cjxh0003qzrmn831i7rn",
+            type: "write",
+            createdAt: "2026-12-09T12:00:00.000Z",
+            summary: { suggestionId: markup, calendarEventId: markup },
+          },
+        ]}
+        type={null}
+      />,
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(screen.getAllByText(markup)).toHaveLength(2);
+  });
+});
