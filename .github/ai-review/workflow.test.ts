@@ -1,0 +1,73 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+type Step = {
+  name?: string;
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, string>;
+  "continue-on-error"?: boolean;
+};
+type Job = { permissions?: unknown; steps?: Step[] };
+type Workflow = {
+  on?: Record<string, { types?: string[] } | null>;
+  permissions?: Record<string, string>;
+  jobs?: Record<string, Job>;
+};
+
+const workflowPath = fileURLToPath(new URL("../workflows/ai-review.yml", import.meta.url));
+
+function workflowText(): string {
+  return readFileSync(workflowPath, "utf8");
+}
+
+function loadWorkflow(): Workflow {
+  return parse(workflowText()) as Workflow;
+}
+
+function allSteps(): Step[] {
+  return Object.values(loadWorkflow().jobs ?? {}).flatMap((job) => job.steps ?? []);
+}
+
+const FULL_SHA_PIN = /^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/;
+
+describe("AI review workflow", () => {
+  describe("trigger, single Gemini call and SHA pins", () => {
+    it("runs on pull_request opened, synchronize and reopened", () => {
+      const on = loadWorkflow().on ?? {};
+      expect(Object.keys(on)).toEqual(["pull_request"]);
+      expect([...(on.pull_request?.types ?? [])].sort()).toEqual([
+        "opened",
+        "reopened",
+        "synchronize",
+      ]);
+    });
+
+    it("pins every action to a full commit SHA", () => {
+      const uses = allSteps()
+        .map((step) => step.uses)
+        .filter((value): value is string => value !== undefined);
+      expect(uses.length).toBeGreaterThan(0);
+      for (const action of uses) {
+        expect(action).toMatch(FULL_SHA_PIN);
+      }
+    });
+
+    it("calls Gemini from one github-script step and uses no agentic action", () => {
+      const steps = allSteps();
+      const scriptSteps = steps.filter((step) => step.uses?.startsWith("actions/github-script@"));
+      expect(scriptSteps).toHaveLength(1);
+      expect(String(scriptSteps[0].with?.script)).toContain("./.github/ai-review/review.cjs");
+      expect(scriptSteps[0].env?.GEMINI_MODEL).toBeTruthy();
+
+      const otherActions = steps
+        .map((step) => step.uses ?? "")
+        .filter((uses) => uses !== "" && !uses.startsWith("actions/github-script@"));
+      expect(otherActions.every((uses) => uses.startsWith("actions/checkout@"))).toBe(true);
+      expect(workflowText()).not.toMatch(/gemini-cli|run-gemini/i);
+    });
+  });
+});
