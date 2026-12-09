@@ -1,8 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-test("choose Demo calendar from the home page, and the choice is kept", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Calendar settings" }).click();
+// Under `next dev`, "/" reloads itself repeatedly in Playwright (see the
+// reload-loop issue), so the home link is checked in the served HTML and the
+// flow starts at /settings.
+test("the home page links to Calendar settings", async ({ request }) => {
+  const res = await request.get("/");
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toMatch(/<a [^>]*href="\/settings"[^>]*>Calendar settings<\/a>/);
+});
+
+test("choose Demo calendar on the settings page, and the choice is kept", async ({ page }) => {
+  await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Calendar settings" })).toBeVisible();
 
   const notConnected = page.getByRole("radio", { name: "Not connected" });
