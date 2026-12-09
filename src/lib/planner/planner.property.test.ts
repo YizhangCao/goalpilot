@@ -60,19 +60,38 @@ function toRange(
   return { start, end: new Date(start.getTime() + interval.lengthQuarters * QUARTER) };
 }
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** Custom working hours ("HH:MM", on the half hour), or none for the 09:00–18:00 default. */
+const workingHoursArb = fc.option(
+  fc
+    .record({
+      startHalves: fc.integer({ min: 12, max: 24 }),
+      lengthHalves: fc.integer({ min: 2, max: 20 }),
+    })
+    .map(({ startHalves, lengthHalves }) => {
+      const toTime = (halves: number) =>
+        `${pad(Math.floor(halves / 2))}:${halves % 2 ? "30" : "00"}`;
+      return { start: toTime(startHalves), end: toTime(startHalves + lengthHalves) };
+    }),
+  { nil: undefined },
+);
+
 const plannerInputArb: fc.Arbitrary<PlannerInput> = fc
   .record({
     now: nowArb,
     windowDays: windowDaysArb,
     timeZone: timeZoneArb,
+    workingHours: workingHoursArb,
     busy: intervalsArb,
     pending: intervalsArb,
     goals: goalsArb,
   })
-  .map(({ now, windowDays, timeZone, busy, pending, goals }) => ({
+  .map(({ now, windowDays, timeZone, workingHours, busy, pending, goals }) => ({
     now,
     window: { start: now, end: new Date(now.getTime() + windowDays * DAY) },
     timeZone,
+    ...(workingHours === undefined ? {} : { workingHours }),
     busy: busy.map((interval) => toRange(now, interval)),
     pending: pending.map((interval) => toRange(now, interval)),
     goals: goals.map((goal): PlannerGoal => ({
@@ -94,6 +113,54 @@ describe("no overlap with busy intervals", () => {
           const others = blocks.filter((_, other) => other !== index);
           expect(overlapsBusy(block, others)).toBe(false);
         });
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
+/** A date's local calendar day and minutes since local midnight in a time zone. */
+function localTime(date: Date, timeZone: string): { day: string; minutes: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
+const toMinutes = (time: string) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+describe("blocks within working hours", () => {
+  it("every block lies inside one day's working hours, the window and after now", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const hours = input.workingHours ?? { start: "09:00", end: "18:00" };
+        for (const block of planBlocks(input).blocks) {
+          const start = localTime(block.start, input.timeZone);
+          // The end is checked as the last minute inside the block, so 18:00 counts as that day.
+          const end = localTime(new Date(block.end.getTime() - MINUTE), input.timeZone);
+          expect(end.day).toBe(start.day);
+          expect(start.minutes).toBeGreaterThanOrEqual(toMinutes(hours.start));
+          expect(end.minutes + 1).toBeLessThanOrEqual(toMinutes(hours.end));
+          expect(block.start.getTime()).toBeGreaterThanOrEqual(input.now.getTime());
+          expect(block.start.getTime()).toBeGreaterThanOrEqual(input.window.start.getTime());
+          expect(block.end.getTime()).toBeLessThanOrEqual(input.window.end.getTime());
+        }
       }),
       { numRuns: NUM_RUNS },
     );

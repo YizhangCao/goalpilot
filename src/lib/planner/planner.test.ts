@@ -102,6 +102,54 @@ describe("every block ends before the goal's target date", () => {
   });
 });
 
+describe("blocks within working hours", () => {
+  it("starts the day at 09:00 in the user's time zone, not in UTC", () => {
+    // 2026-12-14 09:00 UTC is 04:00 in New York (EST, UTC−5).
+    const { blocks } = planBlocks(baseInput({ timeZone: "America/New_York" }));
+    expect(blocks[0]?.start).toEqual(utc("2026-12-14T14:00:00"));
+  });
+
+  it("follows the local clock across a daylight saving change", () => {
+    // 2027-03-14 is the first EDT day in New York (UTC−4), so 09:00 local is 13:00 UTC.
+    const now = utc("2027-03-14T05:00:00");
+    const { blocks } = planBlocks(
+      baseInput({
+        now,
+        window: { start: now, end: utc("2027-03-21T05:00:00") },
+        timeZone: "America/New_York",
+        goals: [{ id: GOAL_A, targetDate: utc("2027-03-20T18:00:00"), progress: 0 }],
+      }),
+    );
+    expect(blocks[0]?.start).toEqual(utc("2027-03-14T13:00:00"));
+  });
+
+  it("uses custom working hours", () => {
+    const { blocks } = planBlocks(baseInput({ workingHours: { start: "13:00", end: "15:00" } }));
+    expect(blocks[0]?.start).toEqual(utc("2026-12-14T13:00:00"));
+  });
+
+  it("never starts a block before now, even when the window starts earlier", () => {
+    const { blocks } = planBlocks(
+      baseInput({
+        now: utc("2026-12-14T10:15:00"),
+        window: { start: utc("2026-12-14T09:00:00"), end: utc("2026-12-21T09:00:00") },
+      }),
+    );
+    expect(blocks[0]?.start).toEqual(utc("2026-12-14T10:15:00"));
+  });
+
+  it("never runs a block past the end of the working day", () => {
+    const now = utc("2026-12-14T17:30:00");
+    const { blocks } = planBlocks(
+      baseInput({ now, window: { start: now, end: utc("2026-12-21T09:00:00") } }),
+    );
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks.filter((item) => item.start < utc("2026-12-15T00:00:00"))) {
+      expect(block.end.getTime()).toBeLessThanOrEqual(utc("2026-12-14T18:00:00").getTime());
+    }
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({
