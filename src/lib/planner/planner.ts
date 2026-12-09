@@ -172,6 +172,21 @@ function byUrgency(goals: readonly PlannerGoal[]): PlannerGoal[] {
   );
 }
 
+const DAY = 24 * 60 * MINUTE;
+
+/**
+ * A short reason built only from numbers the planner used, for example
+ * "Free 2-hour window, deadline in 3 days, 40% left". Never from calendar text.
+ */
+function reasonFor(freeLength: number, goal: PlannerGoal, now: Date): string {
+  const minutes = Math.floor(freeLength / MINUTE);
+  const size = minutes % 60 === 0 ? `${minutes / 60}-hour` : `${minutes}-minute`;
+  const days = Math.floor((goal.targetDate.getTime() - now.getTime()) / DAY);
+  const deadline =
+    days === 0 ? "deadline today" : `deadline in ${days} ${days === 1 ? "day" : "days"}`;
+  return `Free ${size} window, ${deadline}, ${100 - goal.progress}% left`;
+}
+
 /** Drafts time blocks for the goals in the free time of the window. Pure: no I/O, no clock. */
 export function planBlocks(input: PlannerInput): PlanResult {
   const taken = merge([...input.busy, ...input.pending]);
@@ -207,6 +222,7 @@ export function planBlocks(input: PlannerInput): PlanResult {
       );
       if (!slot) break;
       const start = slot.start.getTime();
+      const freeLength = Math.min(slot.end.getTime(), goal.targetDate.getTime()) - start;
       const end = Math.min(
         start + BLOCK_MINUTES * MINUTE,
         start + need,
@@ -217,7 +233,7 @@ export function planBlocks(input: PlannerInput): PlanResult {
         goalId: goal.id,
         start: new Date(start),
         end: new Date(end),
-        reason: "Free time",
+        reason: reasonFor(freeLength, goal, input.now),
       });
       slot.start = new Date(end);
       usedDays.add(slot.day);
