@@ -182,6 +182,33 @@ describe("every block ends before the goal's target date", () => {
   });
 });
 
+describe("blocks have a sensible size", () => {
+  it("every block is 30 to 60 minutes long", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        for (const block of planBlocks(input).blocks) {
+          const length = (block.end.getTime() - block.start.getTime()) / MINUTE;
+          expect(length).toBeGreaterThanOrEqual(30);
+          expect(length).toBeLessThanOrEqual(60);
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it("each goal gets at most one block per local day", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const keys = planBlocks(input).blocks.map(
+          (block) => `${block.goalId} ${localTime(block.start, input.timeZone).day}`,
+        );
+        expect(new Set(keys).size).toBe(keys.length);
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
 const isUnfinished = (goal: PlannerGoal) => goal.status !== "done" && goal.progress <= 90;
 
 describe("no suggestion when there's no free time", () => {

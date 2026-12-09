@@ -195,6 +195,37 @@ describe("no suggestion when there's no free time", () => {
   });
 });
 
+describe("blocks have a sensible size", () => {
+  const minutes = (block: PlannedBlock) => (block.end.getTime() - block.start.getTime()) / 60_000;
+
+  it("cuts a block of at most 60 minutes from a long free slot", () => {
+    const { blocks } = planBlocks(baseInput());
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks.map(minutes)).toContain(60);
+    for (const block of blocks) expect(minutes(block)).toBeLessThanOrEqual(60);
+  });
+
+  it("uses a shorter slot when it is at least 30 minutes long", () => {
+    const { blocks } = planBlocks(
+      baseInput({
+        busy: [
+          range("2026-12-14T09:00:00", "2026-12-14T12:00:00"),
+          range("2026-12-14T12:45:00", "2026-12-21T09:00:00"),
+        ],
+      }),
+    );
+    expect(blocks.map((block) => [block.start, minutes(block)])).toEqual([
+      [utc("2026-12-14T12:00:00"), 45],
+    ]);
+  });
+
+  it("places at most one block per goal per day", () => {
+    const { blocks } = planBlocks(baseInput());
+    const days = blocks.map((block) => block.start.toISOString().slice(0, 10));
+    expect(new Set(days).size).toBe(days.length);
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({
