@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { AuditEventType } from "@/lib/schemas/audit";
+import { auditEntrySchema, type AuditEventType } from "@/lib/schemas/audit";
 
 /** An audit entry as the page hands it to the list (plain, serializable). */
 export type AuditEntryView = {
@@ -46,10 +46,14 @@ function formatValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Summary fields as label/value text pairs. Rendered as text, never as HTML. */
-function summaryFields(summary: unknown): [string, string][] {
-  if (typeof summary !== "object" || summary === null) return [];
-  return Object.entries(summary).map(([key, value]) => [key, formatValue(value)]);
+/**
+ * Summary fields as label/value text pairs, or null when the stored summary
+ * fails the schema (a row written outside append). Rendered as text, never HTML.
+ */
+function summaryFields(entry: AuditEntryView): [string, string][] | null {
+  const parsed = auditEntrySchema.safeParse({ type: entry.type, summary: entry.summary });
+  if (!parsed.success) return null;
+  return Object.entries(parsed.data.summary).map(([key, value]) => [key, formatValue(value)]);
 }
 
 export function AuditList({
@@ -88,24 +92,31 @@ export function AuditList({
         <p className="text-sm text-zinc-500">No audit entries yet.</p>
       ) : (
         <ul aria-label="Audit log" className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {entries.map((entry) => (
-            <li key={entry.id} className="py-3">
-              <p className="flex items-baseline justify-between gap-2">
-                <span className="font-medium">{TYPE_LABELS[entry.type]}</span>
-                <time dateTime={entry.createdAt} className="text-sm text-zinc-500">
-                  {timeFormat.format(new Date(entry.createdAt))} UTC
-                </time>
-              </p>
-              <dl className="mt-1 grid grid-cols-[max-content_1fr] gap-x-3 text-sm">
-                {summaryFields(entry.summary).map(([label, value]) => (
-                  <div key={label} className="contents">
-                    <dt className="text-zinc-500">{label}</dt>
-                    <dd className="break-all">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </li>
-          ))}
+          {entries.map((entry) => {
+            const fields = summaryFields(entry);
+            return (
+              <li key={entry.id} className="py-3">
+                <p className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium">{TYPE_LABELS[entry.type]}</span>
+                  <time dateTime={entry.createdAt} className="text-sm text-zinc-500">
+                    {timeFormat.format(new Date(entry.createdAt))} UTC
+                  </time>
+                </p>
+                {fields ? (
+                  <dl className="mt-1 grid grid-cols-[max-content_1fr] gap-x-3 text-sm">
+                    {fields.map(([label, value]) => (
+                      <div key={label} className="contents">
+                        <dt className="text-zinc-500">{label}</dt>
+                        <dd className="break-all">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="mt-1 text-sm text-zinc-500">Unrecognized entry</p>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
