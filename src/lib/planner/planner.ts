@@ -190,6 +190,7 @@ function reasonFor(freeLength: number, goal: PlannerGoal, now: Date): string {
 export const MAX_WINDOW_DAYS = 31;
 
 const isValidDate = (date: Date) => Number.isFinite(date.getTime());
+const isPositive = (value: number) => Number.isFinite(value) && value > 0;
 
 /** "HH:MM" from 00:00 to 23:59. */
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -224,6 +225,21 @@ function assertValidInput(input: PlannerInput): void {
     )
   ) {
     throw new RangeError("Invalid busy or pending range");
+  }
+  const { minBlockMinutes, effortHours } = input.settings ?? {};
+  if ([minBlockMinutes, effortHours].some((value) => value !== undefined && !isPositive(value))) {
+    throw new RangeError("Invalid planner settings");
+  }
+  if (
+    input.goals.some(
+      (goal) =>
+        !isValidDate(goal.targetDate) ||
+        !Number.isFinite(goal.progress) ||
+        goal.progress < 0 ||
+        goal.progress > 100,
+    )
+  ) {
+    throw new RangeError("Invalid goal");
   }
 }
 
