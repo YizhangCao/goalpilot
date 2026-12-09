@@ -81,6 +81,27 @@ describe("ranges that only touch at an edge don't overlap", () => {
   });
 });
 
+describe("every block ends before the goal's target date", () => {
+  it("cuts a block short so it ends at the target date", () => {
+    const input = baseInput({
+      busy: [range("2026-12-14T09:00:00", "2026-12-14T10:30:00")],
+      goals: [{ id: GOAL_A, targetDate: utc("2026-12-14T11:00:00"), progress: 0 }],
+    });
+    const { blocks } = planBlocks(input);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(block.end.getTime()).toBeLessThanOrEqual(utc("2026-12-14T11:00:00").getTime());
+    }
+  });
+
+  it("gives no block to a goal whose target date has passed", () => {
+    const input = baseInput({
+      goals: [{ id: GOAL_A, targetDate: utc("2026-12-13T18:00:00"), progress: 0 }],
+    });
+    expect(planBlocks(input).blocks).toEqual([]);
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({

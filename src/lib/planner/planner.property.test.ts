@@ -99,3 +99,18 @@ describe("no overlap with busy intervals", () => {
     );
   });
 });
+
+describe("every block ends before the goal's target date", () => {
+  it("every block ends no later than its goal's target date", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        for (const block of planBlocks(input).blocks) {
+          const goal = input.goals.find((candidate) => candidate.id === block.goalId);
+          expect(goal).toBeDefined();
+          expect(block.end.getTime()).toBeLessThanOrEqual(goal!.targetDate.getTime());
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
