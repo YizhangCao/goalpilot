@@ -156,6 +156,16 @@ function subtract(range: TimeRange, taken: readonly TimeRange[]): TimeRange[] {
   return free;
 }
 
+/** Earliest target date first, then more remaining progress, then the lower ID: always one order. */
+function byUrgency(goals: readonly PlannerGoal[]): PlannerGoal[] {
+  return [...goals].sort(
+    (a, b) =>
+      a.targetDate.getTime() - b.targetDate.getTime() ||
+      a.progress - b.progress ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+}
+
 /** Drafts time blocks for the goals in the free time of the window. Pure: no I/O, no clock. */
 export function planBlocks(input: PlannerInput): PlanResult {
   const taken = merge([...input.busy, ...input.pending]);
@@ -169,7 +179,7 @@ export function planBlocks(input: PlannerInput): PlanResult {
   const blocks: PlannedBlock[] = [];
   const unplaced: PlanResult["unplaced"] = [];
 
-  for (const goal of input.goals) {
+  for (const goal of byUrgency(input.goals)) {
     // A slot that straddles the target date is cut at it; what is left must still fit a block.
     const slot = free.find(
       (candidate) =>
