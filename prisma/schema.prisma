@@ -27,3 +27,16 @@ model Goal {
 
   @@index([ownerId, targetDate])
 }
+
+// Keep in step with CALENDAR_SOURCE_IDS in src/server/calendar/source.ts.
+enum CalendarSourceKind {
+  demo
+}
+
+// The owner's chosen calendar source. No row means "Not connected".
+model CalendarSetting {
+  // Plain string until Auth.js lands; it will then reference User.id.
+  ownerId   String             @id
+  source    CalendarSourceKind
+  updatedAt DateTime           @updatedAt
+}
