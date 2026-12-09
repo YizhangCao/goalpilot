@@ -422,6 +422,40 @@ describe("rejects malformed input instead of planning from it", () => {
       expect(() => planBlocks(baseInput({ now: new Date(NaN) }))).toThrow(/planning window/);
     });
   });
+
+  describe("working hours must be real times of one day", () => {
+    it.each([
+      ["09:00", "40:00"],
+      ["-5:00", "18:00"],
+      ["09:75", "18:00"],
+      ["9am", "18:00"],
+      ["18:00", "09:00"],
+      ["09:00", "09:00"],
+    ])("rejects working hours from %s to %s", (start, end) => {
+      expect(() => planBlocks(baseInput({ workingHours: { start, end } }))).toThrow(
+        /working hours/,
+      );
+    });
+
+    it("never plans overlapping blocks from working hours that run past midnight", () => {
+      // 09:00–40:00 makes Monday's range run to 16:00 on Tuesday, over Tuesday's own range.
+      // With Monday busy until 08:30 Tuesday, the goal could get 08:30–09:30 from Monday's
+      // range and 09:00–10:00 from Tuesday's.
+      const input = baseInput({
+        workingHours: { start: "09:00", end: "40:00" },
+        busy: [range("2026-12-14T09:00:00", "2026-12-15T08:30:00")],
+      });
+      let blocks: PlannedBlock[] = [];
+      try {
+        blocks = planBlocks(input).blocks;
+      } catch {
+        // Rejecting the input is the fix; planning without overlaps would also be safe.
+      }
+      blocks.forEach((block, index) => {
+        expect(overlapsBusy(block, othersThan(blocks, index))).toBe(false);
+      });
+    });
+  });
 });
 
 describe("deterministicPlanner", () => {
