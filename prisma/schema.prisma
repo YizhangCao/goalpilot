@@ -27,3 +27,23 @@ model Goal {
 
   @@index([ownerId, targetDate])
 }
+
+enum AuditEventType {
+  read
+  suggestion
+  decision
+  write
+}
+
+// Append-only: the app creates and reads these rows, never updates or deletes them.
+model AuditEvent {
+  id        String         @id @default(cuid())
+  // Plain string until Auth.js lands; it will then reference User.id.
+  ownerId   String
+  type      AuditEventType
+  // Source, time range and IDs only; never calendar text.
+  summary   Json
+  createdAt DateTime       @default(now())
+
+  @@index([ownerId, createdAt])
+}
