@@ -1,25 +1,67 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { GoalForm } from "./goal-form";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { GoalForm, NEW_GOAL_TITLE_ID } from "./goal-form";
 import { formatTargetDate, STATUS_LABELS, type GoalView } from "./goal-view";
 
+type GoalItemProps = {
+  goal: GoalView;
+  registerEditButton: (id: string, button: HTMLButtonElement | null) => void;
+  onDeleted: (id: string) => void;
+};
+
 export function GoalList({ goals }: { goals: GoalView[] }) {
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
+
+  function registerEditButton(id: string, button: HTMLButtonElement | null) {
+    if (button) editButtons.current.set(id, button);
+    else editButtons.current.delete(id);
+  }
+
+  // The deleted row takes the focused Delete button with it: move focus to the
+  // next goal, else the previous one, else the New goal form once the list is empty.
+  function onDeleted(id: string) {
+    const index = goals.findIndex((goal) => goal.id === id);
+    const target = goals[index + 1] ?? goals[index - 1];
+    const next = target ? editButtons.current.get(target.id) : null;
+    (next ?? document.getElementById(NEW_GOAL_TITLE_ID))?.focus();
+  }
+
   return (
     <ul aria-label="Goals" className="divide-y divide-zinc-200 dark:divide-zinc-800">
       {goals.map((goal) => (
-        <GoalItem key={goal.id} goal={goal} />
+        <GoalItem
+          key={goal.id}
+          goal={goal}
+          registerEditButton={registerEditButton}
+          onDeleted={onDeleted}
+        />
       ))}
     </ul>
   );
 }
 
-function GoalItem({ goal }: { goal: GoalView }) {
+function GoalItem({ goal, registerEditButton, onDeleted }: GoalItemProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusEditOnClose = useRef(false);
+
+  // Closing the form unmounts the control that had focus, so hand it back to Edit.
+  useEffect(() => {
+    if (!editing && focusEditOnClose.current) {
+      focusEditOnClose.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
+
+  function closeForm() {
+    focusEditOnClose.current = true;
+    setEditing(false);
+  }
 
   function onDelete() {
     if (!window.confirm(`Delete "${goal.title}"? This can't be undone.`)) return;
@@ -29,6 +71,7 @@ function GoalItem({ goal }: { goal: GoalView }) {
         setError("Could not delete the goal");
         return;
       }
+      onDeleted(goal.id);
       router.refresh();
     });
   }
@@ -38,7 +81,7 @@ function GoalItem({ goal }: { goal: GoalView }) {
       {editing ? (
         <div className="flex flex-col gap-3">
           <h3 className="font-medium break-words">{goal.title}</h3>
-          <GoalForm mode="edit" goal={goal} onDone={() => setEditing(false)} />
+          <GoalForm mode="edit" goal={goal} onDone={closeForm} />
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -66,6 +109,10 @@ function GoalItem({ goal }: { goal: GoalView }) {
           </div>
           <div className="flex shrink-0 gap-2">
             <button
+              ref={(button) => {
+                editButton.current = button;
+                registerEditButton(goal.id, button);
+              }}
               type="button"
               onClick={() => setEditing(true)}
               className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"

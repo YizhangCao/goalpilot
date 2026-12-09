@@ -1,13 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { GOAL_STATUSES } from "@/lib/schemas/goal";
 import { STATUS_LABELS, type GoalView } from "./goal-view";
 
 type Props = { mode: "create" } | { mode: "edit"; goal: GoalView; onDone: () => void };
 
 type FieldErrors = Partial<Record<string, string[]>>;
+
+/** Id of the New goal form's Title field, where focus goes when the goal list empties. */
+export const NEW_GOAL_TITLE_ID = "new-goal-title";
 
 const inputClass =
   "w-full rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700";
@@ -19,9 +22,17 @@ export function GoalForm(props: Props) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const goal = props.mode === "edit" ? props.goal : undefined;
+  const titleRef = useRef<HTMLInputElement>(null);
+  const isEdit = props.mode === "edit";
+
+  // The edit form replaces the Edit button that had focus, so take focus with it.
+  useEffect(() => {
+    if (isEdit) titleRef.current?.focus();
+  }, [isEdit]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const progress = String(data.get("progress") ?? "").trim();
@@ -60,6 +71,7 @@ export function GoalForm(props: Props) {
   }
 
   const field = (name: string) => `${id}-${name}`;
+  const titleId = isEdit ? field("title") : NEW_GOAL_TITLE_ID;
   const errorFor = (name: string) =>
     errors[name]?.length ? (
       <p id={`${field(name)}-error`} className="mt-1 text-sm text-red-600">
@@ -76,11 +88,12 @@ export function GoalForm(props: Props) {
       className="grid gap-3 sm:grid-cols-2"
     >
       <div className="sm:col-span-2">
-        <label htmlFor={field("title")} className="mb-1 block text-sm font-medium">
+        <label htmlFor={titleId} className="mb-1 block text-sm font-medium">
           Title
         </label>
         <input
-          id={field("title")}
+          ref={titleRef}
+          id={titleId}
           name="title"
           defaultValue={goal?.title}
           maxLength={200}
@@ -163,10 +176,11 @@ export function GoalForm(props: Props) {
       )}
 
       <div className="flex items-end gap-2 sm:col-span-2">
+        {/* aria-disabled, not disabled: a disabled button drops focus to <body> while saving. */}
         <button
           type="submit"
-          disabled={pending}
-          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          aria-disabled={pending}
+          className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white aria-disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
         >
           {goal ? "Save" : "Add goal"}
         </button>
