@@ -5,12 +5,14 @@
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
-function buildGeminiRequest({ model, system, user }) {
+// The key goes in a header, never in the URL, so it can't leak through an error
+// message or a logged URL.
+function buildGeminiRequest({ apiKey, model, system, user }) {
   return {
     url: `${GEMINI_BASE}/${encodeURIComponent(model)}:generateContent`,
     init: {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
