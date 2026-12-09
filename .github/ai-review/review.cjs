@@ -123,7 +123,150 @@ function planUpsert(comments) {
   return own ? { action: "update", commentId: own.id } : { action: "create" };
 }
 
+function skippedComment({ model, reason }) {
+  return `${disclosure(model)}\n\n**Review skipped:** ${reason}. CI is not affected.\n\n${MARKER}`;
+}
+
+// About 25k tokens: well under gemini-3.5-flash-lite's 1,048,576-token input
+// limit, and kept small for the free tier's per-minute token quota.
+const DIFF_BUDGET = 100_000;
+// A diff more than 5x the budget is skipped rather than reviewed in a small slice.
+const OVERSIZED_FACTOR = 5;
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+const MAX_OUTPUT_TOKENS = 4096;
+
+// Sort a generateContent response into a review or a skip. Only the status and
+// Google's error code are used, never the response body text, in skip reasons.
+function parseGeminiResponse(status, json) {
+  if (status === 429) return { kind: "skip", reason: "Gemini rate limit reached" };
+  if (status < 200 || status >= 300) {
+    const code = typeof json?.error?.status === "string" ? ` ${json.error.status}` : "";
+    return { kind: "skip", reason: `Gemini model error (HTTP ${status}${code})` };
+  }
+  const blocked = json?.promptFeedback?.blockReason;
+  if (blocked) return { kind: "skip", reason: `Gemini model error (prompt blocked: ${blocked})` };
+  const candidate = json?.candidates?.[0];
+  const finish = candidate?.finishReason;
+  if (finish && finish !== "STOP" && finish !== "MAX_TOKENS") {
+    return { kind: "skip", reason: `Gemini model error (finish reason ${finish})` };
+  }
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const text = parts
+    .map((part) => (typeof part?.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+  if (!text) return { kind: "skip", reason: "Gemini model error (empty reply)" };
+  return { kind: "review", text };
+}
+
+async function upsertComment({ github, owner, repo, issueNumber, body }) {
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: issueNumber,
+    per_page: 100,
+  });
+  const plan = planUpsert(comments);
+  if (plan.action === "update") {
+    await github.rest.issues.updateComment({ owner, repo, comment_id: plan.commentId, body });
+  } else {
+    await github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
+  }
+}
+
+async function linkedCriteria({ github, owner, repo, body, core }) {
+  const issueNumber = findLinkedIssue(body);
+  if (issueNumber === null) return "";
+  try {
+    const { data } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+    return extractAcceptanceCriteria(data.body);
+  } catch {
+    core.info(`Could not read linked issue #${issueNumber}; reviewing without its criteria.`);
+    return "";
+  }
+}
+
+// Decide what to post. Returns a comment body; throws only on GitHub API errors.
+async function review({ github, owner, repo, pr, core, fetch, env, model }) {
+  const apiKey = env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return skippedComment({
+      model,
+      reason: "no API key (fork or Dependabot PR, or the GEMINI_API_KEY secret isn't set)",
+    });
+  }
+
+  const { data: diff } = await github.rest.pulls.get({
+    owner,
+    repo,
+    pull_number: pr.number,
+    mediaType: { format: "diff" },
+  });
+  const diffText = String(diff);
+  if (diffText.length > DIFF_BUDGET * OVERSIZED_FACTOR) {
+    return skippedComment({
+      model,
+      reason: `the diff is ${diffText.length} characters, over ${DIFF_BUDGET * OVERSIZED_FACTOR}`,
+    });
+  }
+
+  const criteria = await linkedCriteria({ github, owner, repo, body: pr.body, core });
+  const { text: trimmedDiff } = truncateDiff(diffText, DIFF_BUDGET);
+  const { system, user } = buildPrompt({
+    title: pr.title,
+    body: pr.body,
+    criteria,
+    diff: trimmedDiff,
+  });
+  const { url, init } = buildGeminiRequest({ apiKey, model, system, user });
+  init.body = JSON.stringify({
+    ...JSON.parse(init.body),
+    generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+  });
+
+  let result;
+  try {
+    const response = await fetch(url, init);
+    const json = await response.json().catch(() => null);
+    result = parseGeminiResponse(response.status, json);
+  } catch {
+    result = { kind: "skip", reason: "Gemini model error (request failed)" };
+  }
+  core.info(
+    result.kind === "review" ? "Gemini review received." : `Review skipped: ${result.reason}.`,
+  );
+  return result.kind === "review"
+    ? buildComment({ model, review: result.text })
+    : skippedComment({ model, reason: result.reason });
+}
+
+// Entry point for actions/github-script. It never throws and never calls
+// core.setFailed, so the review can't fail CI. Nothing here logs the API key.
+async function run({ github, context, core, fetch, env }) {
+  const pr = context.payload.pull_request;
+  if (!pr) {
+    core.info("Not a pull_request event; nothing to review.");
+    return;
+  }
+  const { owner, repo } = context.repo;
+  const model = env.GEMINI_MODEL || DEFAULT_MODEL;
+  let body;
+  try {
+    body = await review({ github, owner, repo, pr, core, fetch, env, model });
+  } catch (error) {
+    core.warning(`AI review skipped: GitHub API error (${error?.status ?? "unknown"}).`);
+    body = skippedComment({ model, reason: "GitHub API error while reading the PR" });
+  }
+  try {
+    await upsertComment({ github, owner, repo, issueNumber: pr.number, body });
+  } catch (error) {
+    // Fork PRs get a read-only token, so they land here.
+    core.warning(`AI review comment not posted (${error?.status ?? "unknown"}).`);
+  }
+}
+
 module.exports = {
+  DIFF_BUDGET,
   MARKER,
   breakMentions,
   buildComment,
@@ -131,6 +274,9 @@ module.exports = {
   buildPrompt,
   extractAcceptanceCriteria,
   findLinkedIssue,
+  parseGeminiResponse,
   planUpsert,
+  run,
+  skippedComment,
   truncateDiff,
 };

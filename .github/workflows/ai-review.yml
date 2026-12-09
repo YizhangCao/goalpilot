@@ -27,6 +27,9 @@ jobs:
           persist-credentials: false
       - name: Review the PR with one Gemini API call
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        # The script handles every error itself; this is a second guard so the
+        # review can never fail CI.
+        continue-on-error: true
         env:
           # Free Google AI Studio key. Empty on fork and Dependabot PRs; the
           # script then skips the review. Never printed or logged.
