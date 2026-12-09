@@ -257,6 +257,20 @@ describe("AI review script", () => {
       expect(result.reason).toMatch(reason);
     });
 
+    it.each([
+      ["a malformed blockReason", { promptFeedback: { blockReason: "<b>@x</b>" } }],
+      [
+        "a malformed finishReason",
+        { candidates: [{ content: { parts: [{ text: "x" }] }, finishReason: "@x DROP" }] },
+      ],
+      ["a non-string finishReason", { candidates: [{ finishReason: { nested: "@x" } }] }],
+    ])("puts only an [A-Z_] code in the skip reason, not %s", (_label, json) => {
+      const result = parseGeminiResponse(200, json);
+      expect(result.kind).toBe("skip");
+      expect(result.reason).toContain("unknown");
+      expect(result.reason).not.toMatch(/@x|<b>|DROP|nested/);
+    });
+
     it("reads the review text from a normal reply", () => {
       expect(parseGeminiResponse(200, okReply)).toEqual({
         kind: "review",
