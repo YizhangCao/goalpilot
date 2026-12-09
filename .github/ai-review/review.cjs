@@ -138,6 +138,7 @@ const DIFF_BUDGET = 100_000;
 const OVERSIZED_FACTOR = 5;
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_OUTPUT_TOKENS = 4096;
+const GEMINI_TIMEOUT_MS = 60_000;
 
 // Sort a generateContent response into a review or a skip. Only the status and
 // Google's error code are used, never the response body text, in skip reasons.
@@ -226,7 +227,8 @@ async function review({ github, owner, repo, pr, core, fetch, env, model }) {
 
   let result;
   try {
-    const response = await fetch(url, init);
+    // A hung request becomes "request failed" below instead of holding the job.
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS) });
     const json = await response.json().catch(() => null);
     result = parseGeminiResponse(response.status, json);
   } catch {
