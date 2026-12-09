@@ -142,18 +142,25 @@ const GEMINI_TIMEOUT_MS = 60_000;
 
 // Sort a generateContent response into a review or a skip. Only the status and
 // Google's error code are used, never the response body text, in skip reasons.
+// Google's codes are UPPER_SNAKE_CASE enums; anything else is reported as "unknown".
+function googleCode(value) {
+  return typeof value === "string" && /^[A-Z_]{1,40}$/.test(value) ? value : "unknown";
+}
+
 function parseGeminiResponse(status, json) {
   if (status === 429) return { kind: "skip", reason: "Gemini rate limit reached" };
   if (status < 200 || status >= 300) {
-    const code = typeof json?.error?.status === "string" ? ` ${json.error.status}` : "";
+    const code = json?.error?.status === undefined ? "" : ` ${googleCode(json.error.status)}`;
     return { kind: "skip", reason: `Gemini model error (HTTP ${status}${code})` };
   }
   const blocked = json?.promptFeedback?.blockReason;
-  if (blocked) return { kind: "skip", reason: `Gemini model error (prompt blocked: ${blocked})` };
+  if (blocked) {
+    return { kind: "skip", reason: `Gemini model error (prompt blocked: ${googleCode(blocked)})` };
+  }
   const candidate = json?.candidates?.[0];
   const finish = candidate?.finishReason;
   if (finish && finish !== "STOP" && finish !== "MAX_TOKENS") {
-    return { kind: "skip", reason: `Gemini model error (finish reason ${finish})` };
+    return { kind: "skip", reason: `Gemini model error (finish reason ${googleCode(finish)})` };
   }
   const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
   const text = parts
