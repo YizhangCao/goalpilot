@@ -16,6 +16,7 @@ function buildGeminiRequest({ apiKey, model, system, user }) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
       }),
     },
   };
@@ -219,10 +220,6 @@ async function review({ github, owner, repo, pr, core, fetch, env, model }) {
     diff: trimmedDiff,
   });
   const { url, init } = buildGeminiRequest({ apiKey, model, system, user });
-  init.body = JSON.stringify({
-    ...JSON.parse(init.body),
-    generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
-  });
 
   let result;
   try {
