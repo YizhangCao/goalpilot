@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  MARKER,
+  breakMentions,
+  buildComment,
   buildGeminiRequest,
   buildPrompt,
+  planUpsert,
   extractAcceptanceCriteria,
   findLinkedIssue,
   truncateDiff,
@@ -128,6 +132,54 @@ describe("AI review script", () => {
     it("says when there are no linked acceptance criteria", () => {
       const { user } = buildPrompt({ title: "t", body: "", criteria: "", diff: "d" });
       expect(user).toContain("(no linked issue acceptance criteria found)");
+    });
+  });
+
+  describe("one comment with an AI disclosure", () => {
+    const bot = { type: "Bot", login: "github-actions[bot]" };
+    const human = { type: "User", login: "someone" };
+
+    it("comment starts with the disclosure naming the model and 'automated, not a human review'", () => {
+      const comment = buildComment({ model: "gemini-3.5-flash-lite", review: "## Context\nFine." });
+      const firstLine = comment.split("\n")[0];
+      expect(firstLine).toMatch(/^> \*\*AI disclosure:\*\*/);
+      expect(firstLine).toContain("gemini-3.5-flash-lite");
+      expect(firstLine).toContain("automated, not a human review");
+      expect(comment).toContain("## Context\nFine.");
+      expect(comment).toContain(MARKER);
+    });
+
+    it("updates the marked comment instead of adding one", () => {
+      const comments = [
+        { id: 1, body: "LGTM", user: human },
+        { id: 2, body: `old review\n${MARKER}`, user: bot },
+      ];
+      expect(planUpsert(comments)).toEqual({ action: "update", commentId: 2 });
+    });
+
+    it("adds a comment when no marked bot comment exists", () => {
+      expect(planUpsert([])).toEqual({ action: "create" });
+      expect(planUpsert([{ id: 3, body: `quoting ${MARKER}`, user: human }])).toEqual({
+        action: "create",
+      });
+    });
+
+    it("breaks @-mentions in model output", () => {
+      const text = breakMentions("Ping @alice and @org/team, cc @bob.");
+      expect(text).not.toMatch(/@[A-Za-z0-9]/);
+      expect(text.replaceAll("​", "")).toBe("Ping @alice and @org/team, cc @bob.");
+    });
+
+    it("strips the marker from model output and breaks its mentions", () => {
+      const comment = buildComment({ model: "m", review: `${MARKER}\n@alice look` });
+      expect(comment.split(MARKER)).toHaveLength(2);
+      expect(comment).not.toMatch(/@alice/);
+    });
+
+    it("keeps the comment under GitHub's 65,536-character limit", () => {
+      const comment = buildComment({ model: "m", review: "x".repeat(100_000) });
+      expect(comment.length).toBeLessThanOrEqual(65_536);
+      expect(comment).toContain(MARKER);
     });
   });
 });
