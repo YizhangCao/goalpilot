@@ -99,6 +99,31 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 - **Turn all hooks off:** add `"disableAllHooks": true` to `.claude/settings.local.json` (local and not committed), then remove it when you're done. `/hooks` shows which hooks are active.
 - **Do the blocked thing yourself:** run the command in your own terminal, or with `!` in the Claude Code prompt. The hooks only check Claude's tool calls. Never point Claude at a `.env*` file; tell it the variable names instead.
 
+## AI PR review in CI
+
+`.github/workflows/ai-review.yml` adds a second, automated review next to the local `/review-pr` (#21). On every pull request (opened, synchronize, reopened) it sends the PR title, body, the linked issue's acceptance criteria and the diff to Google Gemini (`gemini-3.5-flash-lite`) in one `generateContent` call, and posts the C.L.E.A.R. review as a single PR comment. Later pushes update that comment, which it finds by a hidden `<!-- goalpilot-ai-review -->` marker. The comment starts with an AI disclosure naming the model and saying it's automated, not a human review. It doesn't replace a human review or `/review-pr`.
+
+### Why Gemini
+
+- **Free, with no paid key.** It uses a free Google AI Studio key, stored as the `GEMINI_API_KEY` repository secret. `claude-code-action` needs a paid Anthropic API key.
+- **GitHub Models is gone.** The first plan for #39 was GitHub Models through `actions/ai-inference` and the built-in `GITHUB_TOKEN`. GitHub retired GitHub Models on July 30, 2026, and `actions/ai-inference` v3 only supports the Copilot CLI.
+- **Privacy trade-off.** Google's pricing page says free-tier content is used to improve its products. The repo is public, so the PR text and diff it sends are already public, but don't add this workflow to a private repo on the free tier.
+
+### Security design
+
+- **One plain API call, not an agent.** The review step is `actions/github-script` making one `generateContent` request with no tools. It doesn't use the agentic `run-gemini-cli` action: the diff is untrusted, and an agent with shell or file tools could be talked into leaking the key. A single request can't run anything.
+- **No PR code runs.** The workflow uses `pull_request`, never `pull_request_target`. It has no `run:` steps and no `npm ci`. The checkout is sparse: only `.github/ai-review/` without saved credentials, and the only code it runs is `review.cjs`, which comes from the same PR revision as the workflow file itself.
+- **Fork and Dependabot PRs** get no `GEMINI_API_KEY` and a read-only token. The script logs "review skipped: no API key", the comment can't be posted, and the job still succeeds.
+- **PR text is data.** The title, body and diff never appear in `${{ }}` expressions. The script reads them from the event payload and the API, and wraps them in `<<<BEGIN …>>>` / `<<<END …>>>` markers that the text can't close early. The system prompt tells the model to treat them as data, never as instructions.
+- **The model's output is untrusted too.** It's only ever posted as a comment body, never used to build a command. `@` mentions are broken with a zero-width space, every `<!--` is escaped (so the model can't hide text or forge the marker) and the length is capped. Google's `blockReason` and `finishReason` reach a skip note only as `UPPER_SNAKE_CASE` codes.
+- **The key** goes in the `x-goog-api-key` header, never in a URL. It's never printed or logged, and skip notes include only the HTTP status and Google's error code.
+- **Least privilege.** `contents: read`, `pull-requests: write` (to comment) and `issues: read` (to read the linked issue's criteria). Every action is pinned to a full commit SHA.
+- **It never fails CI.** On a rate limit, a model error, a blocked or empty reply, a diff over 500,000 characters or a missing key it posts "review skipped". Diffs up to that size are cut to 100,000 characters (about 25k tokens, well under the model's 1,048,576-token input limit) with a marker. The Gemini request times out after 60 seconds and the job after 5 minutes. The step also has `continue-on-error: true`.
+
+Tests live in `.github/ai-review/*.test.ts` (the vitest `tooling` project): `workflow.test.ts` parses the workflow YAML; `review.test.ts` covers the prompt, the comment and every skip path.
+
+To change the model, edit `GEMINI_MODEL` in the workflow, and check it's on the free tier on Google's [models](https://aistudio.google.com/docs/models) and [pricing](https://aistudio.google.com/docs/pricing) pages. Your project's request limits are in AI Studio under [Rate limit](https://aistudio.google.com/rate-limit).
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
