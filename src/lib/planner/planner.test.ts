@@ -434,6 +434,29 @@ describe("rejects malformed input instead of planning from it", () => {
     });
   });
 
+  describe("settings and goals must be in range", () => {
+    it.each([
+      ["minBlockMinutes 0", { minBlockMinutes: 0 }],
+      ["minBlockMinutes −5", { minBlockMinutes: -5 }],
+      ["minBlockMinutes NaN", { minBlockMinutes: NaN }],
+      ["effortHours 0", { effortHours: 0 }],
+      ["effortHours Infinity", { effortHours: Infinity }],
+      ["effortHours NaN", { effortHours: NaN }],
+    ])("rejects settings with %s", (_, settings) => {
+      expect(() => planBlocks(baseInput({ settings }))).toThrow(/settings/);
+    });
+
+    it.each([
+      ["progress −10", { progress: -10 }],
+      ["progress 101", { progress: 101 }],
+      ["progress NaN", { progress: NaN }],
+      ["an invalid target date", { targetDate: new Date(NaN) }],
+    ])("rejects a goal with %s", (_, goal) => {
+      const goals = [{ id: GOAL_A, targetDate: utc("2026-12-18T18:00:00"), progress: 0, ...goal }];
+      expect(() => planBlocks(baseInput({ goals }))).toThrow(/goal/);
+    });
+  });
+
   describe("working hours must be real times of one day", () => {
     it.each([
       ["09:00", "40:00"],
