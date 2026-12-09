@@ -98,4 +98,11 @@ describe("AI review workflow", () => {
       expect(withSecret[0].env?.GEMINI_API_KEY).toBe("${{ secrets.GEMINI_API_KEY }}");
     });
   });
+
+  describe("never fails CI", () => {
+    it("the review step continues on error", () => {
+      const reviewStep = allSteps().find((step) => step.uses?.startsWith("actions/github-script@"));
+      expect(reviewStep?.["continue-on-error"]).toBe(true);
+    });
+  });
 });

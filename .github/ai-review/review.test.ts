@@ -1,11 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  DIFF_BUDGET,
   MARKER,
   breakMentions,
   buildComment,
   buildGeminiRequest,
   buildPrompt,
+  parseGeminiResponse,
   planUpsert,
+  run,
   extractAcceptanceCriteria,
   findLinkedIssue,
   truncateDiff,
@@ -180,6 +183,166 @@ describe("AI review script", () => {
       const comment = buildComment({ model: "m", review: "x".repeat(100_000) });
       expect(comment.length).toBeLessThanOrEqual(65_536);
       expect(comment).toContain(MARKER);
+    });
+  });
+
+  describe("never fails CI", () => {
+    const API_KEY = "test-key-not-real";
+    const okReply = {
+      candidates: [
+        { content: { parts: [{ text: "## Context\nNo findings." }] }, finishReason: "STOP" },
+      ],
+    };
+
+    it.each([
+      ["a 429 rate limit", 429, { error: { status: "RESOURCE_EXHAUSTED" } }, /rate limit/i],
+      ["a 500 model error", 500, { error: { status: "INTERNAL" } }, /model error/i],
+      ["a blocked prompt", 200, { promptFeedback: { blockReason: "SAFETY" } }, /model error/i],
+      ["an empty reply", 200, { candidates: [] }, /model error/i],
+      [
+        "a reply stopped for safety",
+        200,
+        { candidates: [{ content: { parts: [{ text: "x" }] }, finishReason: "SAFETY" }] },
+        /model error/i,
+      ],
+      ["an unreadable body", 200, null, /model error/i],
+    ])("treats %s as a skip", (_label, status, json, reason) => {
+      const result = parseGeminiResponse(status, json);
+      expect(result.kind).toBe("skip");
+      expect(result.reason).toMatch(reason);
+    });
+
+    it("reads the review text from a normal reply", () => {
+      expect(parseGeminiResponse(200, okReply)).toEqual({
+        kind: "review",
+        text: "## Context\nNo findings.",
+      });
+    });
+
+    it("keeps a reply cut off at the output limit", () => {
+      const json = {
+        candidates: [{ content: { parts: [{ text: "partial" }] }, finishReason: "MAX_TOKENS" }],
+      };
+      expect(parseGeminiResponse(200, json)).toEqual({ kind: "review", text: "partial" });
+    });
+
+    function setup({
+      diff = "diff --git a/x.ts b/x.ts\n+export const x = 1;",
+      env = { GEMINI_API_KEY: API_KEY, GEMINI_MODEL: "gemini-3.5-flash-lite" },
+      comments = [] as unknown[],
+      listError = undefined as Error | undefined,
+      reply = { status: 200, json: okReply as unknown },
+      fetchError = undefined as Error | undefined,
+    } = {}) {
+      const createComment = vi.fn(async () => ({ data: {} }));
+      const updateComment = vi.fn(async () => ({ data: {} }));
+      const github = {
+        rest: {
+          pulls: { get: vi.fn(async () => ({ data: diff })) },
+          issues: {
+            get: vi.fn(async () => ({ data: { body: "## Acceptance criteria\n- [ ] one" } })),
+            listComments: vi.fn(),
+            createComment,
+            updateComment,
+          },
+        },
+        paginate: vi.fn(async () => {
+          if (listError) throw listError;
+          return comments;
+        }),
+      };
+      const context = {
+        repo: { owner: "o", repo: "r" },
+        payload: { pull_request: { number: 5, title: "feat: x", body: "Closes #39" } },
+      };
+      const core = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), setFailed: vi.fn() };
+      const fetch = vi.fn(async () => {
+        if (fetchError) throw fetchError;
+        return new Response(JSON.stringify(reply.json), { status: reply.status });
+      });
+      const logged = () =>
+        [core.info, core.warning, core.error, core.setFailed]
+          .flatMap((fn) => fn.mock.calls.flat())
+          .map(String)
+          .join("\n");
+      return { github, context, core, fetch, env, createComment, updateComment, logged };
+    }
+
+    async function runWith(t: ReturnType<typeof setup>) {
+      await expect(
+        run({ github: t.github, context: t.context, core: t.core, fetch: t.fetch, env: t.env }),
+      ).resolves.toBeUndefined();
+      expect(t.core.setFailed).not.toHaveBeenCalled();
+      expect(t.logged()).not.toContain(API_KEY);
+    }
+
+    function postedBody(t: ReturnType<typeof setup>): string {
+      expect(t.createComment).toHaveBeenCalledTimes(1);
+      const [args] = t.createComment.mock.calls[0] as unknown as [{ body: string }];
+      return args.body;
+    }
+
+    it("posts the review when Gemini answers", async () => {
+      const t = setup();
+      await runWith(t);
+      expect(t.fetch).toHaveBeenCalledTimes(1);
+      const body = postedBody(t);
+      expect(body).toContain("No findings.");
+      expect(body).toContain(MARKER);
+    });
+
+    it.each([
+      [
+        "a rate limit",
+        { reply: { status: 429, json: { error: { status: "RESOURCE_EXHAUSTED" } } } },
+        /rate limit/i,
+      ],
+      [
+        "a model error",
+        { reply: { status: 500, json: { error: { status: "INTERNAL" } } } },
+        /model error/i,
+      ],
+      ["a network failure", { fetchError: new TypeError("fetch failed") }, /model error/i],
+    ])("posts review skipped on %s", async (_label, options, reason) => {
+      const t = setup(options);
+      await runWith(t);
+      const body = postedBody(t);
+      expect(body).toMatch(/review skipped/i);
+      expect(body).toMatch(reason);
+      expect(body).toContain(MARKER);
+    });
+
+    it("posts review skipped on a diff over 5x the budget, without calling Gemini", async () => {
+      const t = setup({ diff: "x".repeat(DIFF_BUDGET * 5 + 1) });
+      await runWith(t);
+      expect(t.fetch).not.toHaveBeenCalled();
+      expect(postedBody(t)).toMatch(/review skipped.*diff/i);
+    });
+
+    it("posts review skipped with no API key, without calling Gemini", async () => {
+      const t = setup({ env: { GEMINI_API_KEY: "", GEMINI_MODEL: "gemini-3.5-flash-lite" } });
+      await runWith(t);
+      expect(t.fetch).not.toHaveBeenCalled();
+      expect(postedBody(t)).toMatch(/review skipped.*no API key/i);
+    });
+
+    it("updates the earlier comment on a rerun", async () => {
+      const t = setup({
+        comments: [
+          { id: 9, body: `old\n${MARKER}`, user: { login: "github-actions[bot]", type: "Bot" } },
+        ],
+      });
+      await runWith(t);
+      expect(t.createComment).not.toHaveBeenCalled();
+      expect(t.updateComment).toHaveBeenCalledWith(expect.objectContaining({ comment_id: 9 }));
+    });
+
+    it("run resolves and warns when the GitHub API throws", async () => {
+      const t = setup({
+        listError: Object.assign(new Error("Resource not accessible"), { status: 403 }),
+      });
+      await runWith(t);
+      expect(t.core.warning).toHaveBeenCalled();
     });
   });
 });
