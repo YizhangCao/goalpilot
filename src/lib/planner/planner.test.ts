@@ -388,6 +388,42 @@ describe("output passes the existing guards", () => {
   });
 });
 
+describe("rejects malformed input instead of planning from it", () => {
+  describe("the planning window is bounded", () => {
+    it("rejects a window end that is not a valid date", () => {
+      expect(() =>
+        planBlocks(
+          baseInput({ window: { start: utc("2026-12-14T09:00:00"), end: new Date(NaN) } }),
+        ),
+      ).toThrow(/planning window/);
+    });
+
+    it("rejects a window longer than 31 days", () => {
+      expect(() =>
+        planBlocks(
+          baseInput({
+            window: { start: utc("2026-12-14T09:00:00"), end: utc("2100-01-01T00:00:00") },
+          }),
+        ),
+      ).toThrow(/planning window/);
+    });
+
+    it("rejects a window that ends before it starts", () => {
+      expect(() =>
+        planBlocks(
+          baseInput({
+            window: { start: utc("2026-12-14T09:00:00"), end: utc("2026-12-13T09:00:00") },
+          }),
+        ),
+      ).toThrow(/planning window/);
+    });
+
+    it("rejects a now that is not a valid date", () => {
+      expect(() => planBlocks(baseInput({ now: new Date(NaN) }))).toThrow(/planning window/);
+    });
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({
