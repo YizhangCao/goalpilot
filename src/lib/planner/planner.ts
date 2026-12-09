@@ -217,6 +217,14 @@ function assertValidInput(input: PlannerInput): void {
   ) {
     throw new RangeError("Invalid working hours");
   }
+  // An empty range (start >= end) is harmless and skipped later; a broken date is not.
+  if (
+    [...input.busy, ...input.pending].some(
+      (range) => !isValidDate(range.start) || !isValidDate(range.end),
+    )
+  ) {
+    throw new RangeError("Invalid busy or pending range");
+  }
 }
 
 /**
