@@ -243,6 +243,22 @@ describe("need follows remaining progress", () => {
   });
 });
 
+describe("reasons from facts only", () => {
+  it("every reason is a short template that names the progress left", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        for (const block of planBlocks(input).blocks) {
+          const goal = input.goals.find((candidate) => candidate.id === block.goalId)!;
+          expect(block.reason.length).toBeGreaterThan(0);
+          expect(block.reason.length).toBeLessThanOrEqual(280);
+          expect(block.reason).toContain(`${100 - goal.progress}% left`);
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
 const isUnfinished = (goal: PlannerGoal) => goal.status !== "done" && goal.progress <= 90;
 
 describe("no suggestion when there's no free time", () => {
