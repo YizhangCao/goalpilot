@@ -209,6 +209,18 @@ describe("blocks have a sensible size", () => {
   });
 });
 
+describe("urgency order", () => {
+  it("the result does not depend on the order the goals are listed in", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        const reversed = { ...input, goals: [...input.goals].reverse() };
+        expect(planBlocks(reversed)).toEqual(planBlocks(input));
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
 const isUnfinished = (goal: PlannerGoal) => goal.status !== "done" && goal.progress <= 90;
 
 describe("no suggestion when there's no free time", () => {

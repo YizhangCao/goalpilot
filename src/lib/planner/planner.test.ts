@@ -226,6 +226,46 @@ describe("blocks have a sensible size", () => {
   });
 });
 
+describe("urgency order", () => {
+  // The only free time in the window is 12:00–13:00 on Monday.
+  const oneSlot = baseInput({
+    busy: [
+      range("2026-12-14T09:00:00", "2026-12-14T12:00:00"),
+      range("2026-12-14T13:00:00", "2026-12-21T09:00:00"),
+    ],
+  });
+  const GOAL_C = "cgoalcharlieccc";
+  const winner = (goals: PlannerInput["goals"]) =>
+    planBlocks({ ...oneSlot, goals }).blocks.map((block) => block.goalId);
+
+  it("gives the one free slot to the goal with the nearer deadline", () => {
+    expect(
+      winner([
+        { id: GOAL_A, targetDate: utc("2026-12-18T18:00:00"), progress: 0 },
+        { id: GOAL_B, targetDate: utc("2026-12-16T18:00:00"), progress: 0 },
+      ]),
+    ).toEqual([GOAL_B]);
+  });
+
+  it("breaks a deadline tie by more remaining progress", () => {
+    expect(
+      winner([
+        { id: GOAL_A, targetDate: utc("2026-12-18T18:00:00"), progress: 50 },
+        { id: GOAL_B, targetDate: utc("2026-12-18T18:00:00"), progress: 10 },
+      ]),
+    ).toEqual([GOAL_B]);
+  });
+
+  it("breaks a full tie by the lower goal ID", () => {
+    expect(
+      winner([
+        { id: GOAL_C, targetDate: utc("2026-12-18T18:00:00"), progress: 0 },
+        { id: GOAL_A, targetDate: utc("2026-12-18T18:00:00"), progress: 0 },
+      ]),
+    ).toEqual([GOAL_A]);
+  });
+});
+
 describe("deterministicPlanner", () => {
   it("resolves to the same result as planBlocks for the same input", async () => {
     const input = baseInput({
