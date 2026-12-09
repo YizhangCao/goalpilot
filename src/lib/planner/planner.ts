@@ -47,8 +47,84 @@ export interface Planner {
   plan(input: PlannerInput): Promise<PlanResult>;
 }
 
+export const DEFAULT_WORKING_HOURS: WorkingHours = { start: "09:00", end: "18:00" };
+
 const MINUTE = 60_000;
 const BLOCK_MINUTES = 60;
+
+type Formatter = Intl.DateTimeFormat;
+
+function formatterFor(timeZone: string): Formatter {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hourCycle: "h23",
+  });
+}
+
+/** The wall-clock fields of an instant in the formatter's time zone. */
+function localFields(instant: number, format: Formatter) {
+  const fields: Record<string, number> = {};
+  for (const part of format.formatToParts(instant)) {
+    if (part.type !== "literal") fields[part.type] = Number(part.value);
+  }
+  return fields as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>;
+}
+
+/** The zone's offset from UTC at an instant, in milliseconds. */
+function offsetAt(instant: number, format: Formatter): number {
+  const f = localFields(instant, format);
+  const wholeSeconds = Math.floor(instant / 1000) * 1000;
+  return Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute, f.second) - wholeSeconds;
+}
+
+/** The instant of a local date and time of day. Checked twice so a DST change between guesses is caught. */
+function localToInstant(
+  day: { year: number; month: number; day: number },
+  minutes: number,
+  format: Formatter,
+): number {
+  const asUtc = Date.UTC(day.year, day.month - 1, day.day, 0, minutes);
+  const first = asUtc - offsetAt(asUtc, format);
+  return asUtc - offsetAt(first, format);
+}
+
+function parseTime(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+/** Each local day's working hours that fall inside `range`, in order. */
+function workingRanges(range: TimeRange, hours: WorkingHours, format: Formatter): TimeRange[] {
+  const startMinutes = parseTime(hours.start);
+  const endMinutes = parseTime(hours.end);
+  if (!(startMinutes < endMinutes)) return [];
+
+  const first = localFields(range.start.getTime(), format);
+  const ranges: TimeRange[] = [];
+  for (let offset = 0; ; offset++) {
+    const date = new Date(Date.UTC(first.year, first.month - 1, first.day + offset));
+    const day = {
+      year: date.getUTCFullYear(),
+      month: date.getUTCMonth() + 1,
+      day: date.getUTCDate(),
+    };
+    const start = localToInstant(day, startMinutes, format);
+    if (start >= range.end.getTime()) break;
+    const end = localToInstant(day, endMinutes, format);
+    const clipped = {
+      start: new Date(Math.max(start, range.start.getTime())),
+      end: new Date(Math.min(end, range.end.getTime())),
+    };
+    if (clipped.start < clipped.end) ranges.push(clipped);
+  }
+  return ranges;
+}
 
 /** Sorts ranges by start and merges those that overlap or touch. */
 function merge(ranges: readonly TimeRange[]): TimeRange[] {
@@ -81,7 +157,12 @@ function subtract(range: TimeRange, taken: readonly TimeRange[]): TimeRange[] {
 /** Drafts time blocks for the goals in the free time of the window. Pure: no I/O, no clock. */
 export function planBlocks(input: PlannerInput): PlanResult {
   const taken = merge([...input.busy, ...input.pending]);
-  const free = subtract(input.window, taken);
+  const from = new Date(Math.max(input.now.getTime(), input.window.start.getTime()));
+  const free = workingRanges(
+    { start: from, end: input.window.end },
+    input.workingHours ?? DEFAULT_WORKING_HOURS,
+    formatterFor(input.timeZone),
+  ).flatMap((day) => subtract(day, taken));
   const blocks: PlannedBlock[] = [];
 
   for (const goal of input.goals) {
