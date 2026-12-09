@@ -187,8 +187,34 @@ function reasonFor(freeLength: number, goal: PlannerGoal, now: Date): string {
   return `Free ${size} window, ${deadline}, ${100 - goal.progress}% left`;
 }
 
-/** Drafts time blocks for the goals in the free time of the window. Pure: no I/O, no clock. */
+/** The longest planning window the planner accepts, so a run stays small (docs/security.md A04). */
+export const MAX_WINDOW_DAYS = 31;
+
+const isValidDate = (date: Date) => Number.isFinite(date.getTime());
+
+/**
+ * Fails closed on input the planner can't plan from safely. Messages are fixed and never echo
+ * the input, so callers can log them.
+ */
+function assertValidInput(input: PlannerInput): void {
+  const { now, window } = input;
+  if (
+    !isValidDate(now) ||
+    !isValidDate(window.start) ||
+    !isValidDate(window.end) ||
+    window.end <= window.start ||
+    window.end.getTime() - window.start.getTime() > MAX_WINDOW_DAYS * DAY
+  ) {
+    throw new RangeError("Invalid planning window");
+  }
+}
+
+/**
+ * Drafts time blocks for the goals in the free time of the window. Pure: no I/O, no clock.
+ * Throws a RangeError on malformed input instead of planning from it.
+ */
 export function planBlocks(input: PlannerInput): PlanResult {
+  assertValidInput(input);
   const taken = merge([...input.busy, ...input.pending]);
   const from = new Date(Math.max(input.now.getTime(), input.window.start.getTime()));
   const free = workingRanges(
