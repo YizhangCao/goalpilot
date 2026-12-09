@@ -109,7 +109,9 @@ function disclosure(model) {
 
 // Model output is untrusted text: it only ever becomes a comment body.
 function buildComment({ model, review }) {
-  let text = breakMentions(String(review).replaceAll(MARKER, "")).trim();
+  // Escaping every comment opener shows hidden text and means the model can't
+  // write the marker, even nested inside itself.
+  let text = breakMentions(String(review).replaceAll("<!--", "&lt;!--")).trim();
   if (text.length > MAX_REVIEW_CHARS) {
     text = `${text.slice(0, MAX_REVIEW_CHARS)}\n\n[review truncated]`;
   }
