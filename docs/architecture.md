@@ -70,6 +70,16 @@ Tracked in [#15](https://github.com/YizhangCao/goalpilot/issues/15). The plannin
 - `goals`: `id`, `targetDate`, `progress` and an optional `status`. Goals with status `done` or at 100% are skipped.
 - Optional `settings`: `minBlockMinutes` (default `DEFAULT_MIN_BLOCK_MINUTES`, 30) and `effortHours` (default `DEFAULT_EFFORT_HOURS`, 10). The block length is fixed at 60 minutes.
 
+**Input checks.** The planner fails closed: it throws a `RangeError` with a fixed message, which never echoes the input, instead of planning from input it can't trust. It throws when:
+
+- `now` or a window bound is not a valid date, the window ends before it starts, or the window is longer than `MAX_WINDOW_DAYS` (31), so a run stays bounded;
+- working hours are not `"HH:MM"` from 00:00 to 23:59 with the start before the end;
+- a busy or pending range has an invalid date (empty ranges are skipped);
+- a setting is not a finite number above 0;
+- a goal has an invalid target date or a progress outside 0–100.
+
+The planner service still validates at its own boundary (zod for Google responses and user settings) and turns this error into a generic message for the user.
+
 **Steps:**
 
 1. **Free slots.** Take each local day's working hours inside `[max(now, window start), window end]`, then remove the busy intervals and existing pending suggestions (all merged first). Each slot remembers its local day.
