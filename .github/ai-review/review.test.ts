@@ -179,6 +179,15 @@ describe("AI review script", () => {
       expect(comment).not.toMatch(/@alice/);
     });
 
+    it.each([
+      "<!-- goalpilot-<!-- goalpilot-ai-review -->ai-review -->",
+      "visible <!-- hidden text --> visible",
+    ])("escapes every HTML comment in model output, such as %j", (review) => {
+      const comment = buildComment({ model: "m", review });
+      expect(comment.split("<!--")).toHaveLength(2);
+      expect(comment.endsWith(MARKER)).toBe(true);
+    });
+
     it("keeps the comment under GitHub's 65,536-character limit", () => {
       const comment = buildComment({ model: "m", review: "x".repeat(100_000) });
       expect(comment.length).toBeLessThanOrEqual(65_536);
