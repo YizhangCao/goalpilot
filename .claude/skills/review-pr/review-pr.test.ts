@@ -627,4 +627,12 @@ describe("/review-pr skill", () => {
     expect(rule).toContain("headRefOid");
     expect(rule).toMatch(/stop/i);
   });
+
+  it("says a PR that changes /review-pr is reviewed with the version on main, since the branch check stops it reviewing its own PR", () => {
+    const { body } = loadSkill();
+    const read = section(body, "## 1.");
+    const branchCheck = blocks(read).find((b) => b.includes("git branch --show-current")) ?? "";
+    expect(branchCheck).toMatch(/changes? (?:to )?(?:this skill|`?\/review-pr`?)/i);
+    expect(branchCheck).toMatch(/version (?:of [^.]*)?on `?main`?/i);
+  });
 });
