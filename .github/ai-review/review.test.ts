@@ -371,6 +371,13 @@ describe("AI review script", () => {
       expect(postedBody(t)).toMatch(/review skipped.*no API key/i);
     });
 
+    it("gives the Gemini call a timeout", async () => {
+      const t = setup();
+      await runWith(t);
+      const [, init] = t.fetch.mock.calls[0] as unknown as [string, RequestInit];
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+    });
+
     it("updates the earlier comment on a rerun", async () => {
       const t = setup({
         comments: [

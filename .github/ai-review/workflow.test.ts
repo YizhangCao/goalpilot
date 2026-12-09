@@ -104,6 +104,17 @@ describe("AI review workflow", () => {
       const reviewStep = allSteps().find((step) => step.uses?.startsWith("actions/github-script@"));
       expect(reviewStep?.["continue-on-error"]).toBe(true);
     });
+
+    it("every job has a timeout of at most 10 minutes", () => {
+      const jobs = Object.values(loadWorkflow().jobs ?? {}) as Array<
+        Job & { "timeout-minutes"?: number }
+      >;
+      expect(jobs.length).toBeGreaterThan(0);
+      for (const job of jobs) {
+        expect(job["timeout-minutes"]).toBeGreaterThan(0);
+        expect(job["timeout-minutes"]).toBeLessThanOrEqual(10);
+      }
+    });
   });
 
   describe("PR text and diff are data", () => {
