@@ -74,7 +74,8 @@ const SYSTEM_PROMPT = [
 
 // Wrap untrusted text in markers it can't close early.
 function dataBlock(name, text) {
-  const safe = String(text ?? "").replaceAll("<<<", "<< <");
+  // A space after every "<" that starts a run of three leaves runs of at most two.
+  const safe = String(text ?? "").replace(/<(?=<<)/g, "< ");
   return `<<<BEGIN ${name}>>>\n${safe}\n<<<END ${name}>>>`;
 }
 
