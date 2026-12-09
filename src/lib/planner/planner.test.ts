@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
+import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
 import { deterministicPlanner, planBlocks, type PlannedBlock, type PlannerInput } from "./planner";
 
 const GOAL_A = "cgoalalphaaaaa";
@@ -367,6 +368,23 @@ describe("deterministic", () => {
     const runs = [planBlocks(input), planBlocks(input), planBlocks(input)];
     expect(runs[1]).toEqual(runs[0]);
     expect(runs[2]).toEqual(runs[0]);
+  });
+});
+
+describe("output passes the existing guards", () => {
+  it("a planned block parses with the suggestion schema and passes checkSuggestionAgainstGoals", () => {
+    const input = baseInput({
+      // Due 45 minutes after now, so the block has to be cut at the target date.
+      goals: [{ id: GOAL_A, targetDate: utc("2026-12-14T09:45:00"), progress: 0 }],
+    });
+    const [block] = planBlocks(input).blocks;
+    const parsed = agentSuggestionSchema.parse({
+      goalId: block.goalId,
+      start: block.start.toISOString(),
+      end: block.end.toISOString(),
+      reason: block.reason,
+    });
+    expect(checkSuggestionAgainstGoals(parsed, input.goals).success).toBe(true);
   });
 });
 

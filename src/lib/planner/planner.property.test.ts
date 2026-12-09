@@ -2,7 +2,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
 import { GOAL_STATUSES } from "@/lib/schemas/goal";
-import { planBlocks, type PlannerGoal, type PlannerInput } from "./planner";
+import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
+import { planBlocks, type PlannedBlock, type PlannerGoal, type PlannerInput } from "./planner";
 
 const MINUTE = 60_000;
 const QUARTER = 15 * MINUTE;
@@ -282,6 +283,42 @@ describe("deterministic", () => {
         const before = copyInput(input);
         planBlocks(input);
         expect(input).toEqual(before);
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+});
+
+/** A planned block as the planner service would hand it to the suggestion schema. */
+const asSuggestionInput = (block: PlannedBlock) => ({
+  goalId: block.goalId,
+  start: block.start.toISOString(),
+  end: block.end.toISOString(),
+  reason: block.reason,
+});
+
+describe("output passes the existing guards", () => {
+  it("every block parses with the suggestion schema", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        for (const block of planBlocks(input).blocks) {
+          expect(agentSuggestionSchema.safeParse(asSuggestionInput(block)).success).toBe(true);
+        }
+      }),
+      { numRuns: NUM_RUNS },
+    );
+  });
+
+  it("every block passes checkSuggestionAgainstGoals", () => {
+    fc.assert(
+      fc.property(plannerInputArb, (input) => {
+        for (const block of planBlocks(input).blocks) {
+          const parsed = agentSuggestionSchema.parse(asSuggestionInput(block));
+          expect(checkSuggestionAgainstGoals(parsed, input.goals)).toEqual({
+            success: true,
+            data: parsed,
+          });
+        }
       }),
       { numRuns: NUM_RUNS },
     );
