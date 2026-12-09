@@ -49,6 +49,8 @@ export interface Planner {
 
 export const DEFAULT_WORKING_HOURS: WorkingHours = { start: "09:00", end: "18:00" };
 
+export const DEFAULT_MIN_BLOCK_MINUTES = 30;
+
 const MINUTE = 60_000;
 const BLOCK_MINUTES = 60;
 
@@ -163,14 +165,21 @@ export function planBlocks(input: PlannerInput): PlanResult {
     input.workingHours ?? DEFAULT_WORKING_HOURS,
     formatterFor(input.timeZone),
   ).flatMap((day) => subtract(day, taken));
+  const minBlock = (input.settings?.minBlockMinutes ?? DEFAULT_MIN_BLOCK_MINUTES) * MINUTE;
   const blocks: PlannedBlock[] = [];
+  const unplaced: PlanResult["unplaced"] = [];
 
   for (const goal of input.goals) {
-    // A slot that straddles the target date is cut at it.
+    // A slot that straddles the target date is cut at it; what is left must still fit a block.
     const slot = free.find(
-      (candidate) => candidate.start < candidate.end && candidate.start < goal.targetDate,
+      (candidate) =>
+        Math.min(candidate.end.getTime(), goal.targetDate.getTime()) - candidate.start.getTime() >=
+        minBlock,
     );
-    if (!slot) continue;
+    if (!slot) {
+      unplaced.push({ goalId: goal.id, reason: "no_free_time" });
+      continue;
+    }
     const end = new Date(
       Math.min(
         slot.start.getTime() + BLOCK_MINUTES * MINUTE,
@@ -182,7 +191,7 @@ export function planBlocks(input: PlannerInput): PlanResult {
     slot.start = end;
   }
 
-  return { blocks, unplaced: [] };
+  return { blocks, unplaced };
 }
 
 export const deterministicPlanner: Planner = {
