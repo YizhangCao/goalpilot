@@ -1,0 +1,28 @@
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Gemini C.L.E.A.R. review
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the review script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/ai-review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Review the PR with one Gemini API call
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GEMINI_MODEL: gemini-3.5-flash-lite
+        with:
+          script: |
+            await require("./.github/ai-review/review.cjs").run({ github, context, core, fetch, env: process.env });
