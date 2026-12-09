@@ -16,7 +16,6 @@ export interface PlannerGoal {
 
 export interface PlannerSettings {
   minBlockMinutes?: number;
-  blockMinutes?: number;
   effortHours?: number;
 }
 
@@ -50,6 +49,7 @@ export interface Planner {
 export const DEFAULT_WORKING_HOURS: WorkingHours = { start: "09:00", end: "18:00" };
 
 export const DEFAULT_MIN_BLOCK_MINUTES = 30;
+export const DEFAULT_EFFORT_HOURS = 10;
 
 const MINUTE = 60_000;
 const BLOCK_MINUTES = 60;
@@ -101,14 +101,19 @@ function parseTime(time: string): number {
   return hours * 60 + minutes;
 }
 
+/** A time range on one local calendar day ("YYYY-M-D" in the user's time zone). */
+interface DayRange extends TimeRange {
+  day: string;
+}
+
 /** Each local day's working hours that fall inside `range`, in order. */
-function workingRanges(range: TimeRange, hours: WorkingHours, format: Formatter): TimeRange[] {
+function workingRanges(range: TimeRange, hours: WorkingHours, format: Formatter): DayRange[] {
   const startMinutes = parseTime(hours.start);
   const endMinutes = parseTime(hours.end);
   if (!(startMinutes < endMinutes)) return [];
 
   const first = localFields(range.start.getTime(), format);
-  const ranges: TimeRange[] = [];
+  const ranges: DayRange[] = [];
   for (let offset = 0; ; offset++) {
     const date = new Date(Date.UTC(first.year, first.month - 1, first.day + offset));
     const day = {
@@ -120,6 +125,7 @@ function workingRanges(range: TimeRange, hours: WorkingHours, format: Formatter)
     if (start >= range.end.getTime()) break;
     const end = localToInstant(day, endMinutes, format);
     const clipped = {
+      day: `${day.year}-${day.month}-${day.day}`,
       start: new Date(Math.max(start, range.start.getTime())),
       end: new Date(Math.min(end, range.end.getTime())),
     };
@@ -174,31 +180,51 @@ export function planBlocks(input: PlannerInput): PlanResult {
     { start: from, end: input.window.end },
     input.workingHours ?? DEFAULT_WORKING_HOURS,
     formatterFor(input.timeZone),
-  ).flatMap((day) => subtract(day, taken));
+  ).flatMap((day) => subtract(day, taken).map((slot) => ({ ...slot, day: day.day })));
   const minBlock = (input.settings?.minBlockMinutes ?? DEFAULT_MIN_BLOCK_MINUTES) * MINUTE;
+  const effort = (input.settings?.effortHours ?? DEFAULT_EFFORT_HOURS) * 60 * MINUTE;
   const blocks: PlannedBlock[] = [];
   const unplaced: PlanResult["unplaced"] = [];
 
   for (const goal of byUrgency(input.goals)) {
-    // A slot that straddles the target date is cut at it; what is left must still fit a block.
-    const slot = free.find(
-      (candidate) =>
-        Math.min(candidate.end.getTime(), goal.targetDate.getTime()) - candidate.start.getTime() >=
-        minBlock,
-    );
-    if (!slot) {
-      unplaced.push({ goalId: goal.id, reason: "no_free_time" });
-      continue;
-    }
-    const end = new Date(
-      Math.min(
-        slot.start.getTime() + BLOCK_MINUTES * MINUTE,
+    if (goal.status === "done" || goal.progress >= 100) continue;
+    // Whole minutes of work left; less than one minimum block counts as nothing left to plan.
+    // Multiply before dividing so float rounding can't drop a minute.
+    let need = Math.floor(((100 - goal.progress) * effort) / 100 / MINUTE) * MINUTE;
+    if (need < minBlock) continue;
+
+    const usedDays = new Set<string>();
+    let placed = 0;
+    while (need >= minBlock) {
+      // At most one block per goal per day. A slot that straddles the target date is cut at it;
+      // what is left must still fit a block.
+      const slot = free.find(
+        (candidate) =>
+          !usedDays.has(candidate.day) &&
+          Math.min(candidate.end.getTime(), goal.targetDate.getTime()) -
+            candidate.start.getTime() >=
+            minBlock,
+      );
+      if (!slot) break;
+      const start = slot.start.getTime();
+      const end = Math.min(
+        start + BLOCK_MINUTES * MINUTE,
+        start + need,
         slot.end.getTime(),
         goal.targetDate.getTime(),
-      ),
-    );
-    blocks.push({ goalId: goal.id, start: slot.start, end, reason: "Free time" });
-    slot.start = end;
+      );
+      blocks.push({
+        goalId: goal.id,
+        start: new Date(start),
+        end: new Date(end),
+        reason: "Free time",
+      });
+      slot.start = new Date(end);
+      usedDays.add(slot.day);
+      need -= end - start;
+      placed++;
+    }
+    if (placed === 0) unplaced.push({ goalId: goal.id, reason: "no_free_time" });
   }
 
   return { blocks, unplaced };
