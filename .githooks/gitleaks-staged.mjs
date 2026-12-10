@@ -13,6 +13,19 @@ export const GITLEAKS_ARGS = [
   "--verbose",
 ];
 
+// Warn and allow: a teammate without Gitleaks can still commit, and the CI
+// Gitleaks job catches anything that slips through.
+const NOT_INSTALLED_MESSAGE = [
+  "",
+  "!!! WARNING: Gitleaks is not installed, so this commit was NOT scanned for secrets. !!!",
+  "Install it, then open a new terminal so it is on your PATH:",
+  "  Windows:  winget install Gitleaks.Gitleaks",
+  "  macOS:    brew install gitleaks",
+  "  Linux:    https://github.com/gitleaks/gitleaks#installing (release binary)",
+  "The commit goes through; the CI Gitleaks job still scans the full history.",
+  "",
+];
+
 /**
  * Runs Gitleaks on the staged changes and returns the hook's exit code:
  * 0 lets the commit through, anything else blocks it.
@@ -21,6 +34,11 @@ export function runPreCommit({ spawn, log }) {
   const result = spawn("gitleaks", GITLEAKS_ARGS);
 
   if (result.status === 0) return 0;
+
+  if (result.error?.code === "ENOENT") {
+    for (const line of NOT_INSTALLED_MESSAGE) log(line);
+    return 0;
+  }
 
   if (result.error) {
     log(
