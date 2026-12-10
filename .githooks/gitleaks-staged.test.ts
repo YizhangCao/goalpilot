@@ -30,12 +30,33 @@ describe("pre-commit hook: Gitleaks on staged changes", () => {
     expect(calls[0].args).toEqual(expect.arrayContaining(["--pre-commit", "--staged", "--redact"]));
   });
 
-  it("blocks the commit when gitleaks reports a finding", () => {
-    const { code, output } = run({ status: 1, signal: null });
+  it("asks gitleaks to exit with code 2 on a leak, so a leak is told apart from a gitleaks error", () => {
+    const { calls } = run({ status: 0, signal: null });
+    const args = calls[0].args;
+
+    expect(args[args.indexOf("--exit-code") + 1]).toBe("2");
+  });
+
+  it("blocks the commit with the possible-secret message when gitleaks exits 2", () => {
+    const { code, output } = run({ status: 2, signal: null });
 
     expect(code).not.toBe(0);
     expect(output).toMatch(/commit blocked/i);
+    expect(output).toMatch(/possible secret/i);
+    expect(output).not.toMatch(/failed to run/i);
   });
+
+  it.each([1, 126])(
+    "blocks the commit with a gitleaks-failed message when gitleaks exits %i",
+    (status) => {
+      const { code, output } = run({ status, signal: null });
+
+      expect(code).not.toBe(0);
+      expect(output).toMatch(/commit blocked/i);
+      expect(output).toMatch(/Gitleaks failed to run/);
+      expect(output).not.toMatch(/possible secret/i);
+    },
+  );
 
   it("allows the commit when gitleaks finds nothing", () => {
     const { code } = run({ status: 0, signal: null });
