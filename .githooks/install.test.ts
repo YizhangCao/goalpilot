@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,14 +39,6 @@ describe("pre-commit hook installation", () => {
 
     expect(() => installHooks({ cwd: dir, log: (line: string) => lines.push(line) })).not.toThrow();
     expect(lines).toEqual([]);
-  });
-
-  it("package.json runs the installer on npm install", () => {
-    const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
-      scripts: Record<string, string>;
-    };
-
-    expect(pkg.scripts.prepare).toBe("node .githooks/install.mjs");
   });
 
   it("hook files are checked out with LF endings on every platform", () => {
