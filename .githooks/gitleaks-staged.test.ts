@@ -57,3 +57,23 @@ describe("pre-commit hook: Gitleaks on staged changes", () => {
     expect(code).not.toBe(0);
   });
 });
+
+describe("pre-commit hook: Gitleaks not installed", () => {
+  const notInstalled = Object.assign(new Error("spawn gitleaks ENOENT"), { code: "ENOENT" });
+
+  it("prints install instructions when gitleaks is not installed", () => {
+    const { output } = run({ status: null, signal: null, error: notInstalled });
+
+    expect(output).toMatch(/gitleaks is not installed/i);
+    expect(output).toContain("winget install Gitleaks.Gitleaks");
+    expect(output).toContain("brew install gitleaks");
+    expect(output).toContain("https://github.com/gitleaks/gitleaks#installing");
+    expect(output).toMatch(/CI/);
+  });
+
+  it("lets the commit through when gitleaks is not installed, because CI is the backstop", () => {
+    const { code } = run({ status: null, signal: null, error: notInstalled });
+
+    expect(code).toBe(0);
+  });
+});
