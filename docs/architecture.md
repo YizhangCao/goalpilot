@@ -60,28 +60,46 @@ A `CoachLink` (user, coach, status `invited | active | revoked`) gates coach acc
 
 ## Decision 5: The deterministic planner
 
-Tracked in [#15](https://github.com/YizhangCao/goalpilot/issues/15). The planning algorithm is a pure function in `src/lib/planner/`: no I/O, no clock reads and no randomness. `now` is passed in. That makes it easy to unit test and a good fit for property tests (see `testing.md`).
+Tracked in [#15](https://github.com/YizhangCao/goalpilot/issues/15). The planning algorithm is `planBlocks` in `src/lib/planner/planner.ts`, a pure function: no I/O, no clock reads, no randomness, and it never changes its input. `now` is passed in. Time zones are handled with `Intl.DateTimeFormat` (no date library). That makes it easy to unit test and a good fit for property tests (see `testing.md`).
 
-**Input:** `now`, the planning window (default: the next 7 days), the user's time zone and working hours (default 09:00–18:00 local, every day), the busy intervals in the window, the time ranges of the user's existing pending suggestions, and the user's active goals (`id`, `targetDate`, `progress`; goals that are done or at 100% are skipped).
+**Input** (`PlannerInput`):
+
+- `now` and the planning `window` (`{ start, end }`; the planner service passes the next 7 days).
+- `timeZone` (IANA name) and optional `workingHours` (`{ start, end }` as `"HH:MM"` local time; default `DEFAULT_WORKING_HOURS`, 09:00–18:00, every day).
+- `busy`: the busy intervals in the window. `pending`: the time ranges of the user's existing pending suggestions. Both are time ranges only, never event text.
+- `goals`: `id`, `targetDate`, `progress` and an optional `status`. Goals with status `done` or at 100% are skipped.
+- Optional `settings`: `minBlockMinutes` (default `DEFAULT_MIN_BLOCK_MINUTES`, 30) and `effortHours` (default `DEFAULT_EFFORT_HOURS`, 10). The block length is fixed at 60 minutes.
+
+**Input checks.** The planner fails closed: it throws a `RangeError` with a fixed message, which never echoes the input, instead of planning from input it can't trust. It throws when:
+
+- `now` or a window bound is not a valid date, the window ends before it starts, or the window is longer than `MAX_WINDOW_DAYS` (31), so a run stays bounded;
+- working hours are not `"HH:MM"` from 00:00 to 23:59 with the start before the end;
+- a busy or pending range has an invalid date (empty ranges are skipped);
+- a setting is not a finite number above 0;
+- a goal has an invalid target date or a progress outside 0–100.
+
+The planner service still validates at its own boundary (zod for Google responses and user settings) and turns this error into a generic message for the user.
 
 **Steps:**
 
-1. **Free slots.** Take each day's working hours inside `[now, window end]`, then remove the busy intervals and existing pending suggestions (all merged first). Drop slots shorter than the minimum block (default 30 minutes).
-2. **Order goals by urgency.** Earliest target date first. Ties go to the goal with more remaining progress (`100 − progress`), then to the lower goal ID, so the order is always the same.
-3. **Size each goal's need.** Remaining work = `(100 − progress)%` of a default effort budget (default 10 hours per goal, a planner setting in V1, not a goal field). Count only the part that fits before the goal's target date and inside the window.
-4. **Place blocks greedily.** For each goal in order, take the earliest free slot that ends no later than the goal's `targetDate`, and cut a block of up to the default length (60 minutes; a shorter slot is used if it's at least the minimum). Place at most one block per goal per day, so work is spread out. Remove the block from the free slots and continue until the goal's need is met or no usable slot is left.
-5. **Reason.** Each block gets a short reason built from a template and the facts used, for example "Free 2-hour window, deadline in 3 days, 40% left". It never includes calendar text.
-6. **No free time.** A goal with need but no usable slot before its target date gets a `no_free_time` outcome instead of a block. The UI shows it ("No free time before Dec 12"); nothing is saved as a suggestion.
+1. **Free slots.** Take each local day's working hours inside `[max(now, window start), window end]`, then remove the busy intervals and existing pending suggestions (all merged first). Each slot remembers its local day.
+2. **Order goals by urgency.** Earliest target date first. Ties go to the goal with more remaining progress (`100 − progress`), then to the lower goal ID, so the order is always the same whatever order the goals came in.
+3. **Size each goal's need.** Remaining work = `(100 − progress)%` of the effort budget (default 10 hours per goal, a planner setting in V1, not a goal field), rounded down to whole minutes. If that is less than one minimum block, the goal has nothing left to plan: it gets no block and is not listed as unplaced.
+4. **Place blocks greedily.** For each goal in order, take the earliest free slot on a day the goal has no block yet. A slot that runs past the goal's `targetDate` is cut at it, and what is left must be at least the minimum block. The block starts at the slot's start and lasts up to 60 minutes, never more than the need left, and ends by the slot's end and the target date. Remove the block from the free slots and continue until the goal's need drops below one minimum block or no usable slot is left. The planning window is the other limit: an unstarted goal over a 7-day window gets at most 7 hours.
+5. **Reason.** Each block gets a reason from one template filled with the usable free window, whole days from `now` to the target date and the progress left, for example "Free 2-hour window, deadline in 3 days, 40% left" ("deadline today" under one day). It never includes calendar text and stays under the schema's 280 characters.
+6. **No free time.** A goal with need that got no block at all is listed in `unplaced` with `no_free_time`. A goal that got some blocks but not its whole need is not listed. The UI shows it ("No free time before Dec 12"); nothing is saved as a suggestion.
 
-**Output:** `{ blocks: { goalId, start, end, reason }[], unplaced: { goalId, reason: "no_free_time" }[] }`.
+**Output** (`PlanResult`): `{ blocks: { goalId, start, end, reason }[], unplaced: { goalId, reason: "no_free_time" }[] }`, with blocks grouped by goal in urgency order. `deterministicPlanner` wraps `planBlocks` in the async `Planner` interface below.
 
-**Invariants** (each one is covered by a test):
+**Invariants** (each one is covered by an example test and a fast-check property in `src/lib/planner/`):
 
-- No block overlaps a busy interval or an existing pending suggestion, and no two blocks overlap.
+- No block overlaps a busy interval or an existing pending suggestion, and no two blocks overlap. Ranges that only touch at an edge don't overlap.
 - Every block ends no later than its goal's `targetDate`, the same rule `checkSuggestionAgainstGoals` enforces.
-- Every block lies inside working hours and inside the planning window, and is at least the minimum length.
-- With no free time before a goal's target date, the goal gets no block.
-- The same input always gives the same output.
+- Every block lies inside one local day's working hours and inside the planning window, starts no earlier than `now`, and is 30 to 60 minutes long. A goal gets at most one block per local day.
+- A goal's planned time never exceeds its share of the effort budget.
+- With no free time before a goal's target date, the goal gets no block and is listed as `no_free_time`.
+- Every block parses with the suggestion schema and passes `checkSuggestionAgainstGoals`.
+- The same input always gives the same output, and the input is left unchanged.
 
 **Planner service** (`src/server/services/planner.ts`): resolves the session user, reads busy intervals through `src/server/calendar/` (logging the read), loads the user's goals, and calls the planner. It then checks each block again before saving it: the suggestion schema (`src/lib/schemas/suggestion.ts`), `checkSuggestionAgainstGoals` (the goal belongs to the user, and the block ends by the target date) and `overlapsBusy`. A block that fails a check is dropped and logged as a planner error, never saved. Each saved block becomes a `pending` suggestion plus a `suggestion` audit row in the same transaction. If the calendar isn't connected or the token has expired, the service stops before planning and asks the user to reconnect (US-2).
 
