@@ -12,6 +12,8 @@ const envSchema = z.object({
   // "1" turns on the E2E-only sign-in route, and only outside production
   // (see test-sign-in.ts).
   E2E_TEST_AUTH: z.string().optional(),
+  // Set by Vercel on every build and deployment.
+  VERCEL: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
