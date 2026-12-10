@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { FAKE_AUTH_ENV } from "./test/fake-auth-env";
 import { getTestDatabaseUrl } from "./test/test-database-url";
 
 const PORT = 3100;
@@ -26,6 +27,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: getTestDatabaseUrl(),
       DEV_OWNER_ID: "e2e-user",
+      ...FAKE_AUTH_ENV,
     },
   },
 });

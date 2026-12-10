@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FAKE_AUTH_ENV } from "../../test/fake-auth-env";
 
 async function loadAuth(env: Record<string, string | undefined>) {
   vi.resetModules();
@@ -11,7 +12,7 @@ afterEach(() => {
 });
 
 describe("getCurrentOwnerId (pre-Auth.js stub)", () => {
-  const base = { DATABASE_URL: "postgres://unused" };
+  const base = { DATABASE_URL: "postgres://unused", ...FAKE_AUTH_ENV };
 
   it("returns DEV_OWNER_ID when set", async () => {
     const { getCurrentOwnerId } = await loadAuth({
