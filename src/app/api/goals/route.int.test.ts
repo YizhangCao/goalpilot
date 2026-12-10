@@ -64,6 +64,28 @@ describe("POST /api/goals", () => {
   });
 });
 
+describe("signed out (#32)", () => {
+  beforeEach(async () => {
+    const { UnauthorizedError } = await import("@/server/errors");
+    vi.mocked(getCurrentOwnerId).mockRejectedValue(new UnauthorizedError());
+  });
+
+  it("GET returns 401 and no goals", async () => {
+    await db.goal.create({
+      data: { ownerId: "alice", title: "Private", targetDate: new Date("2026-12-20") },
+    });
+    const res = await GET();
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Sign in required" });
+  });
+
+  it("POST returns 401 and writes nothing, even with an ownerId in the body", async () => {
+    const res = await POST(post({ title: "Sneaky", targetDate: "2026-12-20", ownerId: "alice" }));
+    expect(res.status).toBe(401);
+    expect(await db.goal.count()).toBe(0);
+  });
+});
+
 describe("GET /api/goals", () => {
   it("lists only the current owner's goals, sorted by target date", async () => {
     await POST(post({ title: "Later", targetDate: "2027-01-10" }));
