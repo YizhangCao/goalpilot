@@ -10,6 +10,10 @@ const shared = {
   },
 };
 
+// next-auth imports `next/server` without a file extension, which Node's ESM
+// resolver rejects; inlining lets Vite resolve it the way Next.js does.
+const inlineDeps = { deps: { inline: ["next-auth"] } };
+
 export default defineConfig({
   test: {
     projects: [
@@ -18,6 +22,7 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          server: inlineDeps,
           include: ["src/**/*.test.ts"],
           exclude: ["src/**/*.int.test.ts"],
         },
@@ -27,6 +32,7 @@ export default defineConfig({
         test: {
           name: "ui",
           environment: "jsdom",
+          server: inlineDeps,
           include: ["src/**/*.test.tsx"],
           setupFiles: ["test/ui-setup.ts"],
         },
@@ -36,6 +42,7 @@ export default defineConfig({
         test: {
           name: "int",
           environment: "node",
+          server: inlineDeps,
           include: ["src/**/*.int.test.ts"],
           globalSetup: ["test/int-global-setup.ts"],
           setupFiles: ["test/int-setup.ts"],

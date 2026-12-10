@@ -1,42 +1,61 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAKE_AUTH_ENV } from "../../test/fake-auth-env";
 
-async function loadAuth(env: Record<string, string | undefined>) {
+// Replace Auth.js's session lookup; everything else in auth.ts is real.
+const authMock = vi.fn();
+vi.mock("next-auth", () => ({
+  default: () => ({ handlers: {}, auth: authMock, signIn: vi.fn(), signOut: vi.fn() }),
+}));
+
+async function loadAuth(env: Record<string, string | undefined> = {}) {
   vi.resetModules();
-  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+  const all = { DATABASE_URL: "postgres://unused", NODE_ENV: "test", ...FAKE_AUTH_ENV, ...env };
+  for (const [key, value] of Object.entries(all)) vi.stubEnv(key, value);
   return import("./auth");
 }
+
+beforeEach(() => {
+  authMock.mockReset();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("getCurrentOwnerId (pre-Auth.js stub)", () => {
-  const base = { DATABASE_URL: "postgres://unused" };
+describe("getCurrentOwnerId (#32)", () => {
+  it("returns the signed-in user's ID", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-123", email: "ada@example.test" } });
+    const { getCurrentOwnerId } = await loadAuth();
+    await expect(getCurrentOwnerId()).resolves.toBe("user-123");
+  });
 
-  it("returns DEV_OWNER_ID when set", async () => {
+  it("throws UnauthorizedError when signed out", async () => {
+    authMock.mockResolvedValue(null);
+    const { getCurrentOwnerId } = await loadAuth();
+    const { UnauthorizedError } = await import("@/server/errors");
+    await expect(getCurrentOwnerId()).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  it("throws UnauthorizedError when the session has no user ID", async () => {
+    authMock.mockResolvedValue({ user: { email: "ada@example.test" } });
+    const { getCurrentOwnerId } = await loadAuth();
+    const { UnauthorizedError } = await import("@/server/errors");
+    await expect(getCurrentOwnerId()).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  it("no longer falls back to DEV_OWNER_ID when signed out", async () => {
+    authMock.mockResolvedValue(null);
     const { getCurrentOwnerId } = await loadAuth({
-      ...base,
       NODE_ENV: "development",
       DEV_OWNER_ID: "yizhang",
     });
-    await expect(getCurrentOwnerId()).resolves.toBe("yizhang");
+    const { UnauthorizedError } = await import("@/server/errors");
+    await expect(getCurrentOwnerId()).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
-  it("falls back to a fixed dev owner outside production", async () => {
-    const { getCurrentOwnerId } = await loadAuth({
-      ...base,
-      NODE_ENV: "development",
-      DEV_OWNER_ID: undefined,
-    });
-    await expect(getCurrentOwnerId()).resolves.toBe("dev-user");
-  });
-
-  it("refuses to run in production, even with DEV_OWNER_ID set", async () => {
-    const { getCurrentOwnerId } = await loadAuth({
-      ...base,
-      NODE_ENV: "production",
-      DEV_OWNER_ID: "yizhang",
-    });
-    await expect(getCurrentOwnerId()).rejects.toThrow(/not available in production/);
+  it("works in production (the stub refused to)", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-123" } });
+    const { getCurrentOwnerId } = await loadAuth({ NODE_ENV: "production" });
+    await expect(getCurrentOwnerId()).resolves.toBe("user-123");
   });
 });

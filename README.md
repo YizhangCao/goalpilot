@@ -6,11 +6,13 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Real values live only in local, gitignored files. Never commit them.
 
-| File              | Variable            | What it is                                                                                                                                           |
-| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.env.local`      | `DATABASE_URL`      | Postgres (Neon) connection string for development                                                                                                    |
-| `.env.local`      | `DEV_OWNER_ID`      | Optional. The owner of all goals until Auth.js is wired up (defaults to `dev-user`; refused in production)                                           |
-| `.env.test.local` | `TEST_DATABASE_URL` | A **separate** database (e.g. a Neon `test` branch). Integration and E2E tests wipe it. Next.js skips `.env.local` in test mode, so it must go here. |
+| File              | Variable             | What it is                                                                                                                                           |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.env.local`      | `DATABASE_URL`       | Postgres (Neon) connection string for development                                                                                                    |
+| `.env.local`      | `AUTH_SECRET`        | Auth.js session secret, at least 32 characters (`npx auth secret` generates one)                                                                     |
+| `.env.local`      | `AUTH_GOOGLE_ID`     | Google OAuth client ID (scopes `openid email profile` only)                                                                                          |
+| `.env.local`      | `AUTH_GOOGLE_SECRET` | Google OAuth client secret                                                                                                                           |
+| `.env.test.local` | `TEST_DATABASE_URL`  | A **separate** database (e.g. a Neon `test` branch). Integration and E2E tests wipe it. Next.js skips `.env.local` in test mode, so it must go here. |
 
 ### Commands
 

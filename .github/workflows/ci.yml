@@ -18,6 +18,11 @@ env:
   # in jobs that never connect.
   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/goalpilot_test
   TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/goalpilot_test
+  # Clearly fake Auth.js values (never real ones): CI never signs in with
+  # Google, but env.ts requires these to be set. Tests set the same fakes.
+  AUTH_SECRET: fake-ci-secret-not-real-00000000000000000
+  AUTH_GOOGLE_ID: fake-google-client-id
+  AUTH_GOOGLE_SECRET: fake-google-client-secret
 
 jobs:
   lint:
