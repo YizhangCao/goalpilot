@@ -117,6 +117,20 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 - **Turn all hooks off:** add `"disableAllHooks": true` to `.claude/settings.local.json` (local and not committed), then remove it when you're done. `/hooks` shows which hooks are active.
 - **Do the blocked thing yourself:** run the command in your own terminal, or with `!` in the Claude Code prompt. The hooks only check Claude's tool calls. Never point Claude at a `.env*` file; tell it the variable names instead.
 
+## Context evolution
+
+### How `CLAUDE.md` evolved
+
+`git log --follow -- CLAUDE.md` gives five steps. Each one changed what Claude Code is told at the start of every session.
+
+1. **[`c6a1c76`](https://github.com/YizhangCao/goalpilot/commit/c6a1c76) Initial version from `/init`** (Nov 21). Commands, Next 16 notes (`cacheComponents`, the Tailwind loader, generated `PageProps`) and a product summary pointing at the PRD. It imported `AGENTS.md`, the block `next dev` writes to warn that this Next.js differs from Claude's training data. The product rules described an in-app agent built on the Claude Agent SDK.
+2. **[`16e4b32`](https://github.com/YizhangCao/goalpilot/commit/16e4b32) Stack, conventions, testing, OWASP and `@imports`** (Nov 21). Turned the summary into rules Claude can follow: five non-negotiables (drafts only, calendar text is data, audit everything, coach limits, strict TDD), folder and naming conventions, zod at every boundary, owner-scoped data access, and a Do/Don't list (no `.env*`, minimal Google scopes, migrations for schema changes). It `@imports` the PRD, architecture, testing and security guides, so those load every session instead of being restated here.
+3. **[`cf8b400`](https://github.com/YizhangCao/goalpilot/commit/cf8b400) Deterministic planner instead of an in-app LLM agent** (Dec 5). The app no longer calls a model at runtime, so Claude is now told: the planner only drafts and the planner service saves only pending suggestions; the planner reads only time ranges; don't add an LLM SDK (an optional LLM planner may come later behind the `Planner` interface, off by default). Agent tools and `src/server/agent/` gave way to `src/lib/planner/`, and "prompts" left the logging rule. The same commit rewrote the imported guides to match: the planner algorithm and its invariants in `architecture.md`, property tests in `testing.md`, and the LLM risks marked out of scope in `security.md`.
+4. **[`3b8b8e7`](https://github.com/YizhangCao/goalpilot/commit/3b8b8e7) One-time Prettier reformat** (Dec 5). `*with*` became `_with_`; no change in meaning.
+5. **[`ad38eb5`](https://github.com/YizhangCao/goalpilot/commit/ad38eb5) Commands and status brought up to date** (Dec 10, #41). The file still said the repo was the create-next-app scaffold and listed the test commands as "planned", five days after the test setup landed. It now lists the real npm scripts and points here for skills, sub-agents and hooks, without copying them in.
+
+**What we'd change next:** step 5 shows `CLAUDE.md` can drift from `package.json` and the folder layout without anyone noticing. Nothing checks it yet. A line in the `/review-pr` checklist ("does this change make `CLAUDE.md` wrong?") would catch it in the PR that causes it.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
