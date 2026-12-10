@@ -2,6 +2,7 @@ import "server-only";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import type { NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
+import { safeReturnPath } from "@/lib/auth/safe-return-path";
 import { db } from "@/server/db";
 
 /**
@@ -19,6 +20,14 @@ export const authConfig = {
   session: { strategy: "database" },
   pages: { signIn: "/sign-in" },
   callbacks: {
+    // Return only to a same-origin relative path; anything else goes to "/".
+    // Auth.js hands the stored callbackUrl back as an absolute URL on our own
+    // origin, so that is reduced to its path first (the trailing "/" in the
+    // prefix keeps look-alike hosts such as localhost:3000.evil.example out).
+    redirect({ url, baseUrl }) {
+      const path = url.startsWith(`${baseUrl}/`) ? url.slice(baseUrl.length) : url;
+      return `${baseUrl}${safeReturnPath(path)}`;
+    },
     // The default callback drops the user's ID; keep it (and nothing else extra).
     session({ session, user }) {
       return {
