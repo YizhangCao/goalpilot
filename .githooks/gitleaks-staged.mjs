@@ -1,8 +1,7 @@
 // Git pre-commit hook: scans the staged changes with Gitleaks and blocks the
-// commit on a finding. Run by .githooks/pre-commit; installed by `npm install`
+// commit on a finding. Run by .githooks/pre-commit through run-gitleaks.mjs; installed by `npm install`
 // (see install.mjs). The CI Gitleaks job scans the full history as a backstop.
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 
 export const GITLEAKS_ARGS = [
   "git",
@@ -55,14 +54,11 @@ export function runPreCommit({ spawn, log }) {
   return 1;
 }
 
-function main() {
+/** Entry point, called by run-gitleaks.mjs. */
+export function main() {
   const code = runPreCommit({
     spawn: (command, args) => spawnSync(command, args, { stdio: "inherit" }),
     log: (line) => console.error(line),
   });
   process.exit(code);
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
 }
