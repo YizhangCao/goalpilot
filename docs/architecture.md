@@ -105,7 +105,7 @@ Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email 
 - `src/proxy.ts` redirects signed-out visitors of every page except `/` and `/sign-in` to `/sign-in?callbackUrl=<page>`. It skips API routes, which answer 401 instead. The proxy is a convenience, not the boundary.
 - After sign-in the user returns to `callbackUrl` only if it is a same-origin relative path (`safeReturnPath` in `src/lib/auth/`, also applied in the Auth.js `redirect` callback); anything else goes to `/`.
 - `AUTH_SECRET`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are validated in `src/server/env.ts` and stay server-side.
-- E2E tests sign in through `POST /api/test/sign-in`, which works only with `E2E_TEST_AUTH=1` and a `NODE_ENV` other than production; otherwise it returns 404.
+- E2E tests sign in through `POST /api/test/sign-in`, which works only with `E2E_TEST_AUTH=1`, a `NODE_ENV` other than production and `VERCEL` unset (two independent guards); otherwise it returns 404. `vercel env pull` writes `VERCEL="1"` into `.env.local`, which turns the E2E sign-in off locally; remove that line to run E2E.
 
 ## Data model (initial)
 

@@ -4,7 +4,8 @@ import { isTestSignInEnabled } from "@/server/test-sign-in";
 
 /**
  * E2E only: signs in a fixed test user without Google. Returns 404 (and
- * touches nothing) unless E2E_TEST_AUTH=1 and NODE_ENV isn't production.
+ * touches nothing) unless E2E_TEST_AUTH=1, NODE_ENV isn't production and
+ * VERCEL is unset.
  */
 export const POST: (request: Request) => Promise<Response> = async () => {
   if (!isTestSignInEnabled(getEnv())) {
