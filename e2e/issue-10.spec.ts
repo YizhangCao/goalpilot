@@ -1,13 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { deleteAllGoals, expect, test } from "./fixtures";
 
 // Issue #10: goal form error messages for invalid progress (and other fields).
-// Start each test with no goals for the E2E owner (test database only).
-test.beforeEach(async ({ request }) => {
-  const res = await request.get("/api/goals");
-  expect(res.ok()).toBe(true);
-  for (const goal of (await res.json()) as { id: string }[]) {
-    expect((await request.delete(`/api/goals/${goal.id}`)).status()).toBe(204);
-  }
+// Start each test signed in, with no goals for the E2E user (test database only).
+test.beforeEach(async ({ page }) => {
+  await deleteAllGoals(page);
 });
 
 // zod's built-in wording, which no user-facing goal error should show.

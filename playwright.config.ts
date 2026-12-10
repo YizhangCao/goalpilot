@@ -4,9 +4,11 @@ import { getTestDatabaseUrl } from "./test/test-database-url";
 
 const PORT = 3100;
 
-// Until Auth.js lands, the owner stub refuses to run in production, so E2E runs
-// against `next dev` on its own port, pointed at the test database (never the
-// dev database in .env.local, because process env wins over .env files).
+// E2E signs in through the test-only path (E2E_TEST_AUTH=1), which refuses to
+// run when NODE_ENV is production, so E2E runs against `next dev` on its own
+// port, pointed at the test database (never the dev database in .env.local,
+// because process env wins over .env files). Auth.js values are fake: E2E
+// never talks to Google.
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: false,
@@ -21,12 +23,12 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `npx next dev --port ${PORT}`,
-    url: `http://localhost:${PORT}/api/goals`,
+    url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
       DATABASE_URL: getTestDatabaseUrl(),
-      DEV_OWNER_ID: "e2e-user",
+      E2E_TEST_AUTH: "1",
       ...FAKE_AUTH_ENV,
     },
   },
