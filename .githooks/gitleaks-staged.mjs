@@ -24,7 +24,7 @@ const NOT_INSTALLED_MESSAGE = [
   "",
   "!!! WARNING: Gitleaks is not installed, so this commit was NOT scanned for secrets. !!!",
   "Install it, then open a new terminal so it is on your PATH:",
-  "  Windows:  winget install Gitleaks.Gitleaks",
+  "  Windows:  winget install --id Gitleaks.Gitleaks --exact --version 8.30.1",
   "  macOS:    brew install gitleaks",
   "  Linux:    https://github.com/gitleaks/gitleaks#installing (release binary)",
   "The commit goes through; the CI Gitleaks job still scans the full history.",
