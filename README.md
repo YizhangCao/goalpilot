@@ -34,7 +34,7 @@ Real values live only in local, gitignored files. Never commit them.
 | npm audit          | No high or critical advisories in dependencies                    | `npm audit --audit-level=high`                                                                      |
 | Gitleaks           | No secrets anywhere in the git history                            | [Install Gitleaks](https://github.com/gitleaks/gitleaks#installing), then `gitleaks git --redact .` |
 
-Gitleaks also runs locally as a git pre-commit hook on staged changes. `npm install` installs the hook; you install the Gitleaks binary (`winget install --id Gitleaks.Gitleaks --exact` on Windows). See "Git pre-commit hook: Gitleaks" in [`docs/claude-workflow.md`](docs/claude-workflow.md).
+Gitleaks also runs locally as a git pre-commit hook on staged changes. `npm install` installs the hook; you install the Gitleaks binary (`winget install --id Gitleaks.Gitleaks --exact --version 8.30.1` on Windows). See "Git pre-commit hook: Gitleaks" in [`docs/claude-workflow.md`](docs/claude-workflow.md).
 
 `.github/workflows/codeql.yml` runs CodeQL (`javascript-typescript`) on every pull request, on every push to `main` and weekly, with only the built-in `GITHUB_TOKEN`. Its alerts appear under Security → Code scanning. To run it locally, install the [CodeQL CLI](https://docs.github.com/en/code-security/codeql-cli) and run `codeql database create db --language=javascript-typescript`, then `codeql database analyze db --format=sarif-latest --output=codeql.sarif`.
 
