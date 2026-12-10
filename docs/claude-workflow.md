@@ -117,6 +117,44 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 - **Turn all hooks off:** add `"disableAllHooks": true` to `.claude/settings.local.json` (local and not committed), then remove it when you're done. `/hooks` shows which hooks are active.
 - **Do the blocked thing yourself:** run the command in your own terminal, or with `!` in the Claude Code prompt. The hooks only check Claude's tool calls. Never point Claude at a `.env*` file; tell it the variable names instead.
 
+## Context evolution
+
+### How `CLAUDE.md` evolved
+
+`git log --follow -- CLAUDE.md` gives five steps. Each one changed what Claude Code is told at the start of every session.
+
+1. **[`c6a1c76`](https://github.com/YizhangCao/goalpilot/commit/c6a1c76) Initial version from `/init`** (Nov 21). Commands, Next 16 notes (`cacheComponents`, the Tailwind loader, generated `PageProps`) and a product summary pointing at the PRD. It imported `AGENTS.md`, the block `next dev` writes to warn that this Next.js differs from Claude's training data. The product rules described an in-app agent built on the Claude Agent SDK.
+2. **[`16e4b32`](https://github.com/YizhangCao/goalpilot/commit/16e4b32) Stack, conventions, testing, OWASP and `@imports`** (Nov 21). Turned the summary into rules Claude can follow: five non-negotiables (drafts only, calendar text is data, audit everything, coach limits, strict TDD), folder and naming conventions, zod at every boundary, owner-scoped data access, and a Do/Don't list (no `.env*`, minimal Google scopes, migrations for schema changes). It `@imports` the PRD, architecture, testing and security guides, so those load every session instead of being restated here.
+3. **[`cf8b400`](https://github.com/YizhangCao/goalpilot/commit/cf8b400) Deterministic planner instead of an in-app LLM agent** (Dec 5). The app no longer calls a model at runtime, so Claude is now told: the planner only drafts and the planner service saves only pending suggestions; the planner reads only time ranges; don't add an LLM SDK (an optional LLM planner may come later behind the `Planner` interface, off by default). Agent tools and `src/server/agent/` gave way to `src/lib/planner/`, and "prompts" left the logging rule. The same commit rewrote the imported guides to match: the planner algorithm and its invariants in `architecture.md`, property tests in `testing.md`, and the LLM risks marked out of scope in `security.md`.
+4. **[`3b8b8e7`](https://github.com/YizhangCao/goalpilot/commit/3b8b8e7) One-time Prettier reformat** (Dec 5). `*with*` became `_with_`; no change in meaning.
+5. **[`ad38eb5`](https://github.com/YizhangCao/goalpilot/commit/ad38eb5) Commands and status brought up to date** (Dec 10, #41). The file still said the repo was the create-next-app scaffold and listed the test commands as "planned", five days after the test setup landed. It now lists the real npm scripts and points here for skills, sub-agents and hooks, without copying them in.
+
+**What we'd change next:** step 5 shows `CLAUDE.md` can drift from `package.json` and the folder layout without anyone noticing. Nothing checks it yet. A line in the `/review-pr` checklist ("does this change make `CLAUDE.md` wrong?") would catch it in the PR that causes it.
+
+### What auto-memory stores
+
+Claude Code's auto-memory is a per-machine folder under `~/.claude/projects/<project>/memory/`, outside the repo and never committed. Each note is one Markdown file holding one fact, typed as `user`, `feedback`, `project` or `reference`. A `MEMORY.md` index with one line per note loads at the start of every session. It holds what a fresh session can't learn from the code, the git history or `CLAUDE.md`: how we like to work, and project constraints that live nowhere else.
+
+`/memory` shows what loads: auto-memory is on, the project `CLAUDE.md` is checked in, and its five `@imports` (`AGENTS.md` and the four guides) resolve. It also lists a per-user instructions file, which lives outside the repo and isn't covered here.
+
+![/memory in this repo: auto-memory on, project CLAUDE.md with AGENTS.md and the four guides @-imported](process/screenshots/2026-12-10-memory.png)
+
+For this project it holds four notes:
+
+- **Language of agent replies** (feedback): a working agent replies in English and writes all repo content in English. It was added after an agent read older wording and answered in the wrong language.
+- **Project constraints and pace** (project): free services only, the project idea is approved, and work goes one tracker item per session until the Dec 15 deadline.
+- **Screenshot workflow** (reference): where screenshots are saved, and that Claude checks each one before filing it in `docs/process/screenshots/`.
+- **Reading agent transcripts** (feedback): when told the terminal agent has replied, read that session's latest transcript instead of asking for a paste.
+
+What we keep out of it on purpose:
+
+- **Secrets and `.env*` values.** The same rule as in `CLAUDE.md`. The hooks check file paths, not what goes into a note, so a secret written there would be read back in every later session.
+- **OAuth tokens.**
+- **Calendar data.** Event titles, times and descriptions are untrusted input (non-negotiable 2), and a note would turn them into instructions loaded every session.
+- **Anything another tool returned**, such as connector or MCP output. The answer can use it; memory gets at most a pointer such as an issue number.
+- **Personal details** beyond the two team members' names.
+- **What the repo already records:** code structure, past fixes and conventions belong in the code, the git history or `CLAUDE.md`, where the whole team sees them.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
