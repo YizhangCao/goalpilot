@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 
 const HOOKS_PATH = ".githooks";
 
-export function installHooks({ cwd = process.cwd(), log = console.log } = {}) {
-  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+/** `env` is passed to git; tests use it to swap in an empty global config. */
+export function installHooks({ cwd = process.cwd(), log = console.log, env = process.env } = {}) {
+  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
 
   if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() !== "true") return false;
 
