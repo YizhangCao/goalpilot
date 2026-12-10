@@ -6,6 +6,11 @@ const envSchema = z.object({
   // Temporary owner for all goals until Auth.js is wired up.
   DEV_OWNER_ID: z.string().min(1).optional(),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  // Auth.js: session-signing secret and the Google OAuth client. Server-only;
+  // never logged or sent to the client.
+  AUTH_SECRET: z.string().min(32),
+  AUTH_GOOGLE_ID: z.string().min(1),
+  AUTH_GOOGLE_SECRET: z.string().min(1),
 });
 
 export type Env = z.infer<typeof envSchema>;
