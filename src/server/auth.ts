@@ -1,5 +1,14 @@
 import "server-only";
+import NextAuth from "next-auth";
+import { authConfig } from "@/server/auth-config";
 import { getEnv } from "@/server/env";
+
+// Lazy init: env.ts validates the Auth.js secrets on each use, and the build
+// never needs them to import this module.
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  getEnv();
+  return authConfig;
+});
 
 const FALLBACK_DEV_OWNER = "dev-user";
 
