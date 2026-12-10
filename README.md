@@ -36,6 +36,8 @@ Real values live only in local, gitignored files. Never commit them.
 
 `.github/workflows/codeql.yml` runs CodeQL (`javascript-typescript`) on every pull request, on every push to `main` and weekly, with only the built-in `GITHUB_TOKEN`. Its alerts appear under Security → Code scanning. To run it locally, install the [CodeQL CLI](https://docs.github.com/en/code-security/codeql-cli) and run `codeql database create db --language=javascript-typescript`, then `codeql database analyze db --format=sarif-latest --output=codeql.sarif`.
 
+`.github/workflows/ai-review.yml` posts an automated C.L.E.A.R. review on every pull request with Google Gemini (`gemini-3.5-flash-lite`), on a free Google AI Studio key in the `GEMINI_API_KEY` repository secret. It never fails CI: on a rate limit, a model error, a diff over 500,000 characters or a missing key it posts "review skipped" instead. We use Gemini because it's free: `claude-code-action` needs a paid Anthropic key, and GitHub Models, the first plan, was retired on July 30, 2026. Details and the security design are in [`docs/claude-workflow.md`](docs/claude-workflow.md#ai-pr-review-in-ci).
+
 `package.json` overrides `effect` to 3.22.6 because Prisma pins a version with a high-severity advisory. Remove the override once Prisma ships a fix.
 
 ## Getting Started

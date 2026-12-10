@@ -8,7 +8,7 @@ A working V1 that needs no paid services: a user picks the demo calendar or impo
 
 ## Constraints
 
-- **No paid tokens or API keys.** The app never calls a model at runtime. AI PR review runs locally in Claude Code (`/review-pr`, #21) and in CI through GitHub Models (`actions/ai-inference` with the built-in `GITHUB_TOKEN`, #39), not `claude-code-action`, which needs a paid key. CI also runs free CodeQL and Gitleaks.
+- **No paid tokens or paid services.** The app never calls a model at runtime. AI PR review runs locally in Claude Code (`/review-pr`, #21) and in CI with Google Gemini on a free Google AI Studio key (the `GEMINI_API_KEY` repository secret, #39). GitHub Models was retired on July 30, 2026, and `claude-code-action` needs a paid key. CI also runs free CodeQL and Gitleaks.
 - **Calendar without credentials first:** demo calendar and ICS import. Google sign-in (#32, sign-in scopes only) is in this sprint; Google Calendar (#33) comes later.
 - **Staffing:** Yizhang works the whole sprint. Yikang joins near the end; his issues are prepared and left unassigned until he starts.
 
@@ -33,7 +33,7 @@ Points use 1 / 2 / 3 / 5 / 8. All issues below are in the [Sprint 2 milestone](h
 | #32 | Google sign-in with Auth.js (sign-in only: `openid email profile`)                                                                                                          | 3      | none                    |
 | #26 | Production deploy on merge to main                                                                                                                                          | 2      | #32                     |
 | #27 | Worktree-based parallel work, documented                                                                                                                                    | 1      | two independent issues  |
-| #39 | CI: AI PR review with GitHub Models                                                                                                                                         | 3      | #21 (C.L.E.A.R. format) |
+| #39 | CI: AI PR review with Google Gemini                                                                                                                                         | 3      | #21 (C.L.E.A.R. format) |
 | #40 | Gitleaks pre-commit hook                                                                                                                                                    | 1      | none                    |
 | #41 | Auto-memory and `CLAUDE.md` evolution, documented                                                                                                                           | 1      | none                    |
 | #42 | README rewrite with an architecture diagram                                                                                                                                 | 2      | #26 (production URL)    |
@@ -62,7 +62,7 @@ Labeled `later`, no milestone: #33 Google Calendar as a calendar source (`calend
 
 ### Changes on Dec 5
 
-- **AI PR review in CI (#39).** The "AI review runs only locally" constraint is removed. GitHub Models is free with the built-in `GITHUB_TOKEN` (`permissions: models: read`), so CI can post a C.L.E.A.R. review without a paid key. `/review-pr` (#21) stays the local review.
+- **AI PR review in CI (#39).** The "AI review runs only locally" constraint is removed. CI posts a C.L.E.A.R. review with one non-agentic Gemini API call on a free AI Studio key. The plan was GitHub Models, but it was retired on July 30, 2026 (found Dec 8). `/review-pr` (#21) stays the local review.
 - **Google sign-in moved into the sprint (#32), narrowed to sign-in.** `getCurrentOwnerId()` throws in production, so production can't serve goals without real identity. #32 now asks only for `openid email profile`; Google Calendar stays in #33.
 - **#26 narrowed to "production deploy on merge to main"** (3 → 2 points). The per-visitor signed cookie is dropped because #32 replaces the stub. #29 now depends on #32 instead of #26.
 - **New issues for the P3 rubric:** #40 Gitleaks pre-commit hook, #41 auto-memory and `CLAUDE.md` evolution, #42 README rewrite with a Mermaid diagram, and #43 Stryker (stretch).
@@ -91,7 +91,7 @@ An issue is done when all of these hold:
 - [ ] Every read, suggestion, decision and write appends an audit row, and the app has no path to edit or delete audit rows.
 - [ ] Calendar text (event titles, ICS content) is never rendered as HTML, used in queries or URLs, or treated as instructions.
 - [ ] No secrets, tokens or calendar contents in code, logs, test fixtures or screenshots; no `.env*` files committed.
-- [ ] No new paid service, API key or runtime model call.
+- [ ] No new paid service or runtime model call; no API key except the free `GEMINI_API_KEY` CI secret (#39).
 
 ## Standups
 
