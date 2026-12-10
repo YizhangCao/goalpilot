@@ -131,6 +131,26 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 
 **What we'd change next:** step 5 shows `CLAUDE.md` can drift from `package.json` and the folder layout without anyone noticing. Nothing checks it yet. A line in the `/review-pr` checklist ("does this change make `CLAUDE.md` wrong?") would catch it in the PR that causes it.
 
+### What auto-memory stores
+
+Claude Code's auto-memory is a per-machine folder under `~/.claude/projects/<project>/memory/`, outside the repo and never committed. Each note is one Markdown file holding one fact, typed as `user`, `feedback`, `project` or `reference`. A `MEMORY.md` index with one line per note loads at the start of every session. It holds what a fresh session can't learn from the code, the git history or `CLAUDE.md`: how we like to work, and project constraints that live nowhere else.
+
+For this project it holds four notes:
+
+- **Language of agent replies** (feedback): a working agent replies in English and writes all repo content in English. It was added after an agent read older wording and answered in the wrong language.
+- **Project constraints and pace** (project): free services only, the project idea is approved, and work goes one tracker item per session until the Dec 15 deadline.
+- **Screenshot workflow** (reference): where screenshots are saved, and that Claude checks each one before filing it in `docs/process/screenshots/`.
+- **Reading agent transcripts** (feedback): when told the terminal agent has replied, read that session's latest transcript instead of asking for a paste.
+
+What we keep out of it on purpose:
+
+- **Secrets and `.env*` values.** The same rule as in `CLAUDE.md`. The hooks check file paths, not what goes into a note, so a secret written there would be read back in every later session.
+- **OAuth tokens.**
+- **Calendar data.** Event titles, times and descriptions are untrusted input (non-negotiable 2), and a note would turn them into instructions loaded every session.
+- **Anything another tool returned**, such as connector or MCP output. The answer can use it; memory gets at most a pointer such as an issue number.
+- **Personal details** beyond the two team members' names.
+- **What the repo already records:** code structure, past fixes and conventions belong in the code, the git history or `CLAUDE.md`, where the whole team sees them.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
