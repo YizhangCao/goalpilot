@@ -1,0 +1,2 @@
+# Git hooks run under sh on every platform; a CRLF shebang line breaks them.
+.githooks/* text eol=lf
