@@ -3,6 +3,10 @@
 // (see install.mjs). The CI Gitleaks job scans the full history as a backstop.
 import { spawnSync } from "node:child_process";
 
+// Gitleaks exits 1 both on a leak and on its own errors; asking for 2 on a
+// leak lets the hook tell the two apart.
+const LEAK_EXIT_CODE = 2;
+
 export const GITLEAKS_ARGS = [
   "git",
   "--pre-commit",
@@ -10,6 +14,8 @@ export const GITLEAKS_ARGS = [
   "--redact",
   "--no-banner",
   "--verbose",
+  "--exit-code",
+  String(LEAK_EXIT_CODE),
 ];
 
 // Warn and allow: a teammate without Gitleaks can still commit, and the CI
@@ -45,11 +51,16 @@ export function runPreCommit({ spawn, log }) {
     );
   } else if (result.status === null) {
     log(`Gitleaks pre-commit hook: commit blocked, Gitleaks was stopped (${result.signal}).`);
-  } else {
+  } else if (result.status === LEAK_EXIT_CODE) {
     log(
       "Gitleaks pre-commit hook: commit blocked, Gitleaks found a possible secret in the staged changes.",
     );
     log("Remove it from the staged files (and rotate it if it is real), then commit again.");
+  } else {
+    log(
+      `Gitleaks pre-commit hook: commit blocked, Gitleaks failed to run (exit ${result.status}); see its output above.`,
+    );
+    log("Check `gitleaks version` (CI pins 8.30.1) and any Gitleaks config in the repo.");
   }
   return 1;
 }
