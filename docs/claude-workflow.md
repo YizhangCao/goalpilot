@@ -122,3 +122,12 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.
 - **`/compact <focus>` when a session gets long.** Compact with an instruction about what to keep, for example `/compact keep the approval-queue design and the failing test names`. A focused summary keeps what matters and drops the rest.
 - **`claude --continue` the next day.** Resumes the most recent session in this directory with its history, so you can pick up where you stopped. If the next task is a new phase, `/clear` instead.
+
+## Parallel work in worktrees
+
+Two independent issues can be built at the same time, each in its own `git worktree` with its own Claude Code session (#27). The setup, the pairing rule and what the worktrees share are written up in [`process/worktrees.md`](process/worktrees.md). In short:
+
+- `git worktree add --detach ../goalpilot-<issue> origin/main`, copy the two env files by hand, `npm ci`, then start `claude` **inside** that folder (`cd /d/code/goalpilot-<issue> && claude` in Git Bash).
+- Pair issues that touch different files; two issues that both change `prisma/schema.prisma` or `package-lock.json` will conflict.
+- The test database, the E2E port (3100) and `git stash` are shared: only one session runs integration and E2E tests, and nobody uses `git stash`.
+- Remove each worktree with `git worktree remove` once its PR is merged.
