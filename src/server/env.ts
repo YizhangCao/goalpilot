@@ -9,6 +9,9 @@ const envSchema = z.object({
   AUTH_SECRET: z.string().min(32),
   AUTH_GOOGLE_ID: z.string().min(1),
   AUTH_GOOGLE_SECRET: z.string().min(1),
+  // "1" turns on the E2E-only sign-in route, and only outside production
+  // (see test-sign-in.ts).
+  E2E_TEST_AUTH: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
