@@ -86,7 +86,7 @@ describe("pre-commit hook: Gitleaks not installed", () => {
     const { output } = run({ status: null, signal: null, error: notInstalled });
 
     expect(output).toMatch(/gitleaks is not installed/i);
-    expect(output).toContain("winget install Gitleaks.Gitleaks");
+    expect(output).toContain("winget install --id Gitleaks.Gitleaks --exact --version 8.30.1");
     expect(output).toContain("brew install gitleaks");
     expect(output).toContain("https://github.com/gitleaks/gitleaks#installing");
     expect(output).toMatch(/CI/);
