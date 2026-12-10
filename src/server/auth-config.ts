@@ -18,4 +18,13 @@ export const authConfig = {
   providers: [Google({ authorization: { params: { scope: "openid email profile" } } })],
   session: { strategy: "database" },
   pages: { signIn: "/sign-in" },
+  callbacks: {
+    // The default callback drops the user's ID; keep it (and nothing else extra).
+    session({ session, user }) {
+      return {
+        expires: session.expires,
+        user: { id: user.id, name: user.name, email: user.email, image: user.image },
+      } as typeof session;
+    },
+  },
 } satisfies NextAuthConfig;
