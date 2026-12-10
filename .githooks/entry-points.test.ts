@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,15 +18,23 @@ function tempDir(): string {
   return dir;
 }
 
+// An empty global git config and no system config, so a machine-wide
+// core.hooksPath can't change the result.
+function isolatedGitEnv() {
+  const globalConfig = join(tempDir(), "global.gitconfig");
+  writeFileSync(globalConfig, "");
+  return { ...process.env, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" };
+}
+
 // PATH holds only node's own folder, so `gitleaks` cannot be found.
-function runEntry(file: string, cwd: string, extraPath = "") {
+function runEntry(file: string, cwd: string, env: NodeJS.ProcessEnv, extraPath = "") {
   const path = [dirname(process.execPath), extraPath]
     .filter(Boolean)
     .join(process.platform === "win32" ? ";" : ":");
   return spawnSync(process.execPath, [join(hooksDir, file)], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, PATH: path, Path: path },
+    env: { ...env, PATH: path, Path: path },
   });
 }
 
@@ -42,7 +50,7 @@ describe("git hook entry points", () => {
   });
 
   it("running the gitleaks entry file runs the hook, so a missing Gitleaks warns instead of passing silently", () => {
-    const result = runEntry("run-gitleaks.mjs", tempDir());
+    const result = runEntry("run-gitleaks.mjs", tempDir(), isolatedGitEnv());
 
     expect(result.status).toBe(0);
     expect(result.stderr).toMatch(/Gitleaks is not installed/);
@@ -57,14 +65,16 @@ describe("git hook entry points", () => {
   });
 
   it("running the installer entry file sets core.hooksPath", () => {
+    const env = isolatedGitEnv();
     const dir = tempDir();
-    spawnSync("git", ["init", "-q"], { cwd: dir });
+    spawnSync("git", ["init", "-q"], { cwd: dir, env });
 
-    runEntry("run-install.mjs", dir, process.env.PATH ?? process.env.Path ?? "");
+    runEntry("run-install.mjs", dir, env, process.env.PATH ?? process.env.Path ?? "");
 
     const hooksPath = spawnSync("git", ["config", "--get", "core.hooksPath"], {
       cwd: dir,
       encoding: "utf8",
+      env,
     });
     expect(hooksPath.stdout.trim()).toBe(".githooks");
   });
