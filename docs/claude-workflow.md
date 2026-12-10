@@ -135,6 +135,10 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 
 Claude Code's auto-memory is a per-machine folder under `~/.claude/projects/<project>/memory/`, outside the repo and never committed. Each note is one Markdown file holding one fact, typed as `user`, `feedback`, `project` or `reference`. A `MEMORY.md` index with one line per note loads at the start of every session. It holds what a fresh session can't learn from the code, the git history or `CLAUDE.md`: how we like to work, and project constraints that live nowhere else.
 
+`/memory` shows what loads: auto-memory is on, the project `CLAUDE.md` is checked in, and its five `@imports` (`AGENTS.md` and the four guides) resolve. It also lists a per-user instructions file, which lives outside the repo and isn't covered here.
+
+![/memory in this repo: auto-memory on, project CLAUDE.md with AGENTS.md and the four guides @-imported](process/screenshots/2026-12-10-memory.png)
+
 For this project it holds four notes:
 
 - **Language of agent replies** (feedback): a working agent replies in English and writes all repo content in English. It was added after an agent read older wording and answered in the wrong language.
