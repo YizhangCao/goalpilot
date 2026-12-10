@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getCurrentOwnerId } from "@/server/auth";
+import { seedUsers } from "../../../../test/seed-users";
 import { GET, POST } from "./route";
 
 vi.mock("@/server/auth", () => ({ getCurrentOwnerId: vi.fn() }));
@@ -15,7 +16,7 @@ function post(body: unknown) {
 }
 
 beforeEach(async () => {
-  await db.goal.deleteMany();
+  await seedUsers("alice", "bob");
   asOwner("alice");
 });
 
