@@ -33,6 +33,26 @@ describe("pre-commit hook installation", () => {
     expect(git(dir, "config", "--get", "core.hooksPath").stdout.trim()).toBe(".githooks");
   });
 
+  it("leaves core.hooksPath at .githooks when it is already set there", () => {
+    const dir = tempDir();
+    git(dir, "init", "-q");
+    git(dir, "config", "core.hooksPath", ".githooks");
+
+    expect(installHooks({ cwd: dir, log: () => {} })).toBe(true);
+    expect(git(dir, "config", "--get-all", "core.hooksPath").stdout.trim()).toBe(".githooks");
+  });
+
+  it("warns and leaves core.hooksPath alone when it points somewhere else", () => {
+    const dir = tempDir();
+    git(dir, "init", "-q");
+    git(dir, "config", "core.hooksPath", ".husky");
+    const lines: string[] = [];
+
+    expect(installHooks({ cwd: dir, log: (line: string) => lines.push(line) })).toBe(false);
+    expect(git(dir, "config", "--get", "core.hooksPath").stdout.trim()).toBe(".husky");
+    expect(lines.join("\n")).toMatch(/core\.hooksPath is already set to \.husky/);
+  });
+
   it("skips quietly outside a git checkout", () => {
     const dir = tempDir();
     const lines: string[] = [];
