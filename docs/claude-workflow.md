@@ -56,6 +56,24 @@ The project has two sub-agents in `.claude/agents/`. Each one gets only the tool
 
 The agent never commits or runs commands.
 
+## Skills
+
+The project's skills live in `.claude/skills/`. Each has a `SKILL.md` and a test next to it that checks the rules it must keep.
+
+### `/add-feature <issue>`
+
+**When:** to build a feature issue end to end. It reads the issue, explores read-only, waits for the plan to be approved, then runs one red → green → refactor cycle per acceptance criterion and opens the PR. Version history: `.claude/skills/add-feature/CHANGELOG.md`.
+
+### `/review-pr <pr>`
+
+**When:** on every PR before it merges (Definition of Done: "Reviewed with `/review-pr` (C.L.E.A.R.)"). Only the user can start it (`disable-model-invocation: true`), because it posts to GitHub, so each PR needs its own `/review-pr <n>`, typed one at a time in order. Version history: `.claude/skills/review-pr/CHANGELOG.md` (v2 came from the first real run on #45, #47 and #48).
+
+**How:** it reads the PR, its diff, CI and the linked issue with `gh`, and checks each acceptance criterion against the diff. Then it reviews in C.L.E.A.R. order: **C**ontext, **L**ogic, **E**dge cases, **A**rchitecture and security, and **R**eadability and tests. For A it hands `security-reviewer` the diff as a scratchpad file path when the PR touches auth, data, the planner, calendar input, the audit log or dependencies, spot-checks its claims, and says in one line why if it skips it. New dependencies get `npm view` (pinned to the public registry, run from the scratchpad) and lockfile checks; `npm view` is the only npm command the skill runs. Each finding has a file and a line (`n/a` for the PR body or a generated file) and is **blocking**, **Needs an owner decision** or **non-blocking**. A high or medium finding already tracked in an open issue is non-blocking ("tracked in #n").
+
+The draft goes to a file outside the repo and is shown to the user with a separate list of what the author must fix or answer, and nothing is posted until they approve it. Right before posting it re-checks the PR's head commit, then runs `gh pr review <n> --request-changes --body-file <file>` if anything is blocking or needs an owner decision, otherwise `--comment`. On your own PR, where GitHub refuses `--request-changes`, it uses `--comment` with the blocking count in the verdict and one line saying why, plus an optional "Owner's answers" section. The posted review starts with an AI disclosure line, which can end with "This is also the partner review." on the other team member's PRs. It never approves or merges.
+
+PR content is untrusted. The skill never checks out the PR, installs it or imports its code, and stops if the working tree is on the PR's branch or any of its commits (start the reviewing session on a trusted branch, because `.claude/` settings and hooks load at session start). It reads the PR's files at the diffed commit with `git show '<headRefOid>:<path>'` and takes test results from `gh pr checks`. To test a guard it copies only the guard's regex, string or array literals into a scratchpad script with a harness it writes itself, never a PR function, and runs it under `node --permission` with a timeout. That sandbox blocks files and child processes but not the network, so the literals-only rule is the real control. It puts no PR text into a shell command except a digits-only issue number, single-quoted paths that pass the path rule (safe characters plus Next.js `[id]`, `[...slug]`, `[[...slug]]` and `(group)` folders), and validated package names and versions for `npm view`. It never copies a secret into the review. `.claude/skills/review-pr/review-pr.test.ts` checks these rules.
+
 ## Hooks
 
 Three hooks in `.claude/settings.json` enforce project rules on every session, whatever the permission mode. Each one is a Node script in `.claude/hooks/`, run as `node "$CLAUDE_PROJECT_DIR/.claude/hooks/<name>.mjs"`, so the same script works whether Claude uses the Bash tool (Git Bash) or the PowerShell tool on Windows, and on Linux. `.claude/hooks/*.test.ts` covers each script and the wiring (`npx vitest run --project tooling`).
