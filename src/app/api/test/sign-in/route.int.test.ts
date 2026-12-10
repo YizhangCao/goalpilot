@@ -39,6 +39,18 @@ describe("POST /api/test/sign-in (#32, E2E only)", () => {
     expect(await db.user.count()).toBe(0);
   });
 
+  it("returns 404 and creates no session on Vercel, even in development with E2E_TEST_AUTH=1", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const { POST } = await loadRoute({ NODE_ENV: "development", E2E_TEST_AUTH: "1" });
+
+    const res = await POST(signInRequest());
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(await db.session.count()).toBe(0);
+    expect(await db.user.count()).toBe(0);
+  });
+
   it("returns 404 when E2E_TEST_AUTH is unset", async () => {
     const { POST } = await loadRoute({ NODE_ENV: "test" });
 

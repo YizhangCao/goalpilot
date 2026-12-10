@@ -9,6 +9,15 @@ describe("isTestSignInEnabled (#32)", () => {
     },
   );
 
+  it.each(["1", "true", ""])(
+    "is off on Vercel (VERCEL=%j), even in development with E2E_TEST_AUTH=1",
+    (VERCEL) => {
+      expect(isTestSignInEnabled({ NODE_ENV: "development", E2E_TEST_AUTH: "1", VERCEL })).toBe(
+        false,
+      );
+    },
+  );
+
   it("is off when NODE_ENV is production, even with E2E_TEST_AUTH=1", () => {
     expect(isTestSignInEnabled({ NODE_ENV: "production", E2E_TEST_AUTH: "1" })).toBe(false);
   });
