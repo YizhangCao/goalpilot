@@ -57,3 +57,44 @@ describe("authConfig (#32)", () => {
     expect(config.pages?.signIn).toBe("/sign-in");
   });
 });
+
+type RedirectCallback = (p: { url: string; baseUrl: string }) => string | Promise<string>;
+
+async function redirectCallback(): Promise<RedirectCallback> {
+  const config = await loadConfig();
+  const redirect = (config.callbacks as { redirect?: unknown } | undefined)?.redirect;
+  expect(redirect, "authConfig.callbacks.redirect").toBeTypeOf("function");
+  return redirect as RedirectCallback;
+}
+
+describe("authConfig.callbacks.redirect (#32)", () => {
+  const baseUrl = "http://localhost:3000";
+
+  it("returns the user to the relative path they asked for", async () => {
+    const redirect = await redirectCallback();
+    expect(await redirect({ url: "/goals?sort=date", baseUrl })).toBe(
+      "http://localhost:3000/goals?sort=date",
+    );
+  });
+
+  it("keeps an absolute URL on exactly the same origin (Auth.js passes the stored callbackUrl back absolute)", async () => {
+    const redirect = await redirectCallback();
+    expect(await redirect({ url: "http://localhost:3000/invite/abc?token=x", baseUrl })).toBe(
+      "http://localhost:3000/invite/abc?token=x",
+    );
+  });
+
+  it.each<[string, string]>([
+    ["another origin", "https://evil.example/goals"],
+    ["the protocol-relative path", "//evil.example"],
+    ["the slash-backslash path", "/\\evil.example"],
+    ["the encoded protocol-relative path", "/%2F%2Fevil.example"],
+    ["the look-alike host", "http://localhost:3000.evil.example/goals"],
+    ["another port", "http://localhost:3001/goals"],
+    ["another scheme", "https://localhost:3000/goals"],
+    ["the same origin with a protocol-relative path", "http://localhost:3000//evil.example"],
+  ])("falls back to the home page for %s (%s)", async (_label, url) => {
+    const redirect = await redirectCallback();
+    expect(await redirect({ url, baseUrl })).toBe("http://localhost:3000/");
+  });
+});
