@@ -42,6 +42,16 @@ describe("authConfig (#32)", () => {
     expect(config.session?.strategy).toBe("database");
   });
 
+  it("puts the database user's ID on the session, so getCurrentOwnerId can read it", async () => {
+    const config = await loadConfig();
+    const session = { user: { name: "Ada", email: "ada@example.test" }, expires: "2027-01-01" };
+    const result = await (
+      config.callbacks?.session as unknown as (p: object) => Promise<{ user: { id?: string } }>
+    )?.({ session, user: { id: "user-123", email: "ada@example.test" } });
+    expect(result?.user.id).toBe("user-123");
+    expect(result?.user).not.toHaveProperty("emailVerified");
+  });
+
   it("sends signed-out users to the app's own sign-in page", async () => {
     const config = await loadConfig();
     expect(config.pages?.signIn).toBe("/sign-in");
