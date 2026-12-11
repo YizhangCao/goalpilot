@@ -2,15 +2,16 @@
 // I/O so the unit tests can cover them.
 
 /**
- * Only a Vercel production build migrates. Preview and development builds,
- * and anything without VERCEL_ENV (local and CI builds), never touch the
+ * Only a Vercel production build of a commit on `main` migrates. Preview and
+ * development builds, local and CI builds (no VERCEL_ENV), promoted previews
+ * from other branches and `vercel --prod` deploys (no Git ref) never touch the
  * production database.
  *
  * @param {Record<string, string | undefined>} env
  * @returns {boolean}
  */
 export function shouldMigrate(env) {
-  return env.VERCEL_ENV === "production";
+  return env.VERCEL_ENV === "production" && env.VERCEL_GIT_COMMIT_REF === "main";
 }
 
 /**

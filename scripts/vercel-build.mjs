@@ -1,11 +1,15 @@
 // Runs before `next build` on Vercel (the `vercel-build` script in
 // package.json). On a production build it applies pending migrations with
-// `prisma migrate deploy`; it never runs `migrate dev`. Prints no URLs.
+// `prisma migrate deploy`; it never runs `migrate dev`. This script prints no
+// URLs; Prisma's own output names the database host and name, never credentials.
 import { spawnSync } from "node:child_process";
 import { migrationDatabaseUrl, shouldMigrate } from "./should-migrate.mjs";
 
 if (!shouldMigrate(process.env)) {
-  console.log(`Skipping migrations (VERCEL_ENV=${process.env.VERCEL_ENV ?? "unset"}).`);
+  console.log(
+    `Skipping migrations (VERCEL_ENV=${process.env.VERCEL_ENV ?? "unset"}, ` +
+      `ref=${process.env.VERCEL_GIT_COMMIT_REF ?? "unset"}).`,
+  );
   process.exit(0);
 }
 
