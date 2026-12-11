@@ -2,14 +2,29 @@ import { describe, expect, it } from "vitest";
 import { migrationDatabaseUrl, shouldMigrate } from "./should-migrate.mjs";
 
 describe("shouldMigrate", () => {
-  it("migrates when VERCEL_ENV is production", () => {
-    expect(shouldMigrate({ VERCEL: "1", VERCEL_ENV: "production" })).toBe(true);
+  it("migrates when VERCEL_ENV is production and the commit is on main", () => {
+    expect(
+      shouldMigrate({ VERCEL: "1", VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }),
+    ).toBe(true);
   });
 
   it.each([["preview"], ["development"], [""], ["Production"]])(
     "does not migrate when VERCEL_ENV is '%s'",
     (vercelEnv) => {
-      expect(shouldMigrate({ VERCEL: "1", VERCEL_ENV: vercelEnv })).toBe(false);
+      expect(
+        shouldMigrate({ VERCEL: "1", VERCEL_ENV: vercelEnv, VERCEL_GIT_COMMIT_REF: "main" }),
+      ).toBe(false);
+    },
+  );
+
+  // A production deploy from another branch (a promoted preview) or from the
+  // Vercel CLI (no Git ref) runs unreviewed migrations, so it must not migrate.
+  it.each([["feature/x"], ["master"], [""], [undefined]])(
+    "does not migrate a production build whose commit ref is %j",
+    (ref) => {
+      expect(
+        shouldMigrate({ VERCEL: "1", VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: ref }),
+      ).toBe(false);
     },
   );
 
