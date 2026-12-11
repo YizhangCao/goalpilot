@@ -47,8 +47,9 @@ Vercel's Git integration deploys the app:
 
 Vercel runs `npm run vercel-build` instead of `npm run build`. It runs `scripts/vercel-build.mjs`, then `next build`:
 
-- On a **production** build (`VERCEL_ENV=production`) the script applies pending migrations with `prisma migrate deploy`. It uses `DATABASE_URL_UNPOOLED` when that's set, because migrations need a direct connection, and `DATABASE_URL` otherwise. If a migration fails, the build fails and the previous deploy stays live.
+- On a **production** build of a commit on `main` (`VERCEL_ENV=production` and `VERCEL_GIT_COMMIT_REF=main`) the script applies pending migrations with `prisma migrate deploy`. It uses `DATABASE_URL_UNPOOLED` when that's set, because migrations need a direct connection, and `DATABASE_URL` otherwise. If a migration fails, the build fails and the previous deploy stays live.
 - **Preview builds don't migrate.** A PR that adds tables or columns may have pages that error on its preview until it merges and production migrates.
+- A production deploy from any other source (a promoted preview from another branch, or `vercel --prod` from a laptop) skips migrations too. Production deploys should go only through merges to `main`.
 - Production never runs `prisma migrate dev`.
 
 Environment variables are set in Vercel (Settings → Environment Variables), never in the repo:
