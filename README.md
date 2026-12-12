@@ -14,6 +14,47 @@ The production URL is listed under [Deploy](#deploy).
 
 ## Architecture
 
+```mermaid
+flowchart TB
+  browser["Browser"]
+
+  subgraph vercel["Vercel"]
+    app["Next.js App Router<br/>pages, server actions, route handlers"]
+    auth["Auth.js<br/>Google sign-in"]
+    services["Services<br/>src/server/services"]
+    plannerService["Planner service"]
+    planner["Deterministic planner<br/>src/lib/planner: pure function, no LLM"]
+    queue["Approval queue<br/>pending suggestions"]
+    audit["Audit log<br/>append-only AuditEvent rows"]
+    cron["Vercel Cron<br/>daily brief (V2)"]
+  end
+
+  calendar["Calendar source (demo calendar now;<br/>Google Calendar read-only later, #33)"]
+  neon[("Neon PostgreSQL<br/>via Prisma")]
+
+  browser --> app
+  app --> auth
+  app --> services
+  services --> plannerService
+  plannerService -- "reads busy intervals only" --> calendar
+  plannerService -- "busy intervals + goals" --> planner
+  planner -- "proposed blocks (plain data)" --> plannerService
+  plannerService -- "saves as pending only" --> queue
+  browser -- "approve / reject (server action)" --> queue
+  queue -. "V2: create the event after approval" .-> calendar
+  plannerService -- "read, suggestion" --> audit
+  queue -- "decision, write" --> audit
+  services --> neon
+  queue --> neon
+  audit --> neon
+  cron -. "V2: blocks come from the planner" .-> plannerService
+```
+
+- **No language model at runtime.** The planner is a pure function (no I/O, no clock reads, no randomness), so the same input always gives the same blocks.
+- **The planner only drafts.** Its only effect is new `pending` suggestions. Approving an item in the queue is the only path to a write; in V1 approval records the decision and writes nothing to the calendar.
+- **Calendar text is data, never instructions.** The planner reads only time ranges, and suggestion reasons come from templates.
+- **Everything is audited.** Every read, suggestion, decision and write appends an audit row, and the app has no path to edit or delete one.
+
 See [`docs/architecture.md`](docs/architecture.md) for the full design and its decisions.
 
 ## Run locally
