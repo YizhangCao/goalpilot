@@ -1,10 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GoalPilot
 
-## GoalPilot setup
+**A goal planner that plans with you, not for you.**
+
+GoalPilot is for grad students, job seekers and early-career professionals juggling several deadlines at once. You set goals with a target date and progress. GoalPilot reads only the busy times on your calendar, finds free slots before each goal's deadline, and proposes time blocks, nearest deadline and most remaining work first. Every proposal waits in an approval queue: nothing changes until you approve it, and every read, suggestion and decision is written to an audit log you can see.
+
+The planner is deterministic. The app calls no language model at runtime, so the same calendar, goals and time always give the same suggestions.
+
+Team: Yizhang Cao, Yikang Liu. Requirements are in the [PRD](docs/PRD.md).
+
+## Production
+
+The production URL is listed under [Deploy](#deploy).
+
+## Architecture
+
+See [`docs/architecture.md`](docs/architecture.md) for the full design and its decisions.
+
+## Run locally
+
+You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.tech)).
+
+1. Install dependencies: `npm ci`. The `postinstall` step runs `prisma generate`.
+2. Create `.env.local` with the variables below. [`.env.example`](.env.example) lists the names; real values live only in local, gitignored files. Never commit them.
+3. Apply the migrations: `npm run db:migrate`.
+4. Start the dev server: `npm run dev`, then open http://localhost:3000.
 
 ### Environment variables
-
-Real values live only in local, gitignored files. Never commit them.
 
 | File              | Variable            | What it is                                                                                                                                           |
 | ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,7 +40,22 @@ Real values live only in local, gitignored files. Never commit them.
 - `npm run test:e2e`: Playwright against `next dev` on port 3100, pointed at the test database
 - `npm run format`: format the repo with Prettier
 
-### CI
+## Sign-in (Google)
+
+_Added with #32 (PR #60)._
+
+## Tests
+
+We follow strict TDD: the failing test is committed alone, then the code that makes it pass, then any refactor. [`docs/testing.md`](docs/testing.md) has the rules and what must be tested.
+
+| Layer       | Tool                | Where                                 |
+| ----------- | ------------------- | ------------------------------------- |
+| Unit and UI | Vitest              | `src/**/*.test.ts(x)`, next to code   |
+| Property    | Vitest + fast-check | planner invariants, `src/lib/planner` |
+| Integration | Vitest + Postgres   | `src/**/*.int.test.ts`                |
+| E2E         | Playwright          | `e2e/`                                |
+
+## CI
 
 `.github/workflows/ci.yml` runs on every pull request and on every push to `main`. It needs no repository secrets: the database jobs use a `postgres:17` service container. Every job installs dependencies with `npm ci` (npm cache on). To run a job locally:
 
@@ -38,37 +74,15 @@ Real values live only in local, gitignored files. Never commit them.
 
 `package.json` overrides `effect` to 3.22.6 because Prisma pins a version with a high-severity advisory. Remove the override once Prisma ships a fix.
 
-## Getting Started
+## Deploy
 
-First, run the development server:
+_Added with #26 (PR #61), including the production URL._
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Docs
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [PRD](docs/PRD.md): problem, users, roles, user stories and acceptance criteria, version scope
+- [Architecture](docs/architecture.md): the drafts-only planner, untrusted calendar text, the audit log, coach access, the deterministic planner, the data model
+- [Testing](docs/testing.md): strict TDD, test layers, required coverage, mocking rules
+- [Security](docs/security.md): the OWASP Top 10 items that apply and what we do about each
+- [Working with Claude Code](docs/claude-workflow.md): permissions, hooks, sub-agents and skills
+- Process: [Sprint 1](docs/process/sprint-1.md), [Sprint 2](docs/process/sprint-2.md) (Definition of Done, standups), [P3 plan](docs/process/p3-plan.md), [session notes](docs/process/sessions/)
