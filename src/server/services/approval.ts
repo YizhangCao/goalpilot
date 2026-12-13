@@ -1,10 +1,31 @@
 import "server-only";
 import { z } from "zod";
-import type { SuggestionStatus } from "@/lib/approval/queue";
+import {
+  approve,
+  InvalidTransitionError,
+  reject,
+  type Suggestion as QueueSuggestion,
+  type SuggestionStatus,
+  type TransitionContext,
+} from "@/lib/approval/queue";
+import type { Suggestion } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 
 // Every function takes the owner explicitly and scopes its query by it.
 const ownerIdSchema = z.string().min(1);
+const suggestionIdSchema = z.cuid();
+
+/**
+ * The suggestion can't be decided: it doesn't exist, isn't the owner's, its
+ * goal isn't the owner's, or it is no longer pending. One error for all of
+ * them, so a caller can't tell another user's ID from a missing one.
+ */
+export class ApprovalError extends Error {
+  constructor() {
+    super("The suggestion can't be decided");
+    this.name = "ApprovalError";
+  }
+}
 
 /** One suggestion as the approval queue shows it. */
 export interface QueueItem {
@@ -36,4 +57,81 @@ export async function listQueue(ownerId: string): Promise<{ pending: QueueItem[]
       decidedAt: null,
     })),
   };
+}
+
+const statusSchema = z.enum(["pending", "approved", "rejected", "executed", "conflict"]);
+const storedTransitionsSchema = z.array(
+  z.strictObject({
+    from: statusSchema,
+    to: statusSchema,
+    actorId: z.string(),
+    at: z.iso.datetime({ offset: true }).transform((at) => new Date(at)),
+  }),
+);
+
+/**
+ * The owner's suggestion, found by owner as well as ID, and only if its goal
+ * is the owner's too (the database has no composite key for that yet, #25).
+ */
+async function loadOwned(owner: string, suggestionId: unknown): Promise<Suggestion> {
+  const id = suggestionIdSchema.safeParse(suggestionId);
+  if (!id.success) throw new ApprovalError();
+  const row = await db.suggestion.findFirst({ where: { id: id.data, ownerId: owner } });
+  if (!row) throw new ApprovalError();
+  const goal = await db.goal.findFirst({
+    where: { id: row.goalId, ownerId: owner },
+    select: { id: true },
+  });
+  if (!goal) throw new ApprovalError();
+  return row;
+}
+
+type Decide = (item: QueueSuggestion, context: TransitionContext) => QueueSuggestion;
+
+/** Applies a queue transition and saves it only if the row is still pending. */
+async function decide(owner: string, row: Suggestion, move: Decide, now: Date) {
+  let next: QueueSuggestion;
+  try {
+    next = move(
+      { ...row, transitions: storedTransitionsSchema.parse(row.transitions) },
+      { actorId: owner, at: now },
+    );
+  } catch (error) {
+    if (error instanceof InvalidTransitionError) throw new ApprovalError();
+    throw error;
+  }
+  // The status condition makes a second, concurrent decision a no-op.
+  const { count } = await db.suggestion.updateMany({
+    where: { id: row.id, ownerId: owner, status: "pending" },
+    data: {
+      status: next.status,
+      transitions: next.transitions.map((t) => ({ ...t, at: t.at.toISOString() })),
+    },
+  });
+  if (count === 0) throw new ApprovalError();
+  return next.status;
+}
+
+/** Approves the owner's pending suggestion. */
+export async function approveSuggestion(
+  ownerId: string,
+  suggestionId: unknown,
+  now: Date,
+): Promise<{ status: "approved" }> {
+  const owner = ownerIdSchema.parse(ownerId);
+  const row = await loadOwned(owner, suggestionId);
+  await decide(owner, row, approve, now);
+  return { status: "approved" };
+}
+
+/** Rejects the owner's pending suggestion. */
+export async function rejectSuggestion(
+  ownerId: string,
+  suggestionId: unknown,
+  now: Date,
+): Promise<{ status: "rejected" }> {
+  const owner = ownerIdSchema.parse(ownerId);
+  const row = await loadOwned(owner, suggestionId);
+  await decide(owner, row, reject, now);
+  return { status: "rejected" };
 }
