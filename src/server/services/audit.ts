@@ -13,12 +13,13 @@ const ownerIdSchema = z.string().min(1);
 /**
  * Appends an audit row through the caller's client. Pass the transaction
  * client (`tx` inside `db.$transaction`) so the row commits or rolls back
- * together with the action it records.
+ * together with the action it records. The input type checks callers at
+ * compile time; the parse still rejects bad input at run time.
  */
 export async function append(
   tx: Prisma.TransactionClient,
   ownerId: string,
-  input: unknown,
+  input: z.input<typeof auditEntrySchema>,
 ): Promise<AuditEvent> {
   const owner = ownerIdSchema.parse(ownerId);
   const entry = auditEntrySchema.parse(input);
