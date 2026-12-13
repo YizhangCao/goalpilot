@@ -23,6 +23,20 @@ test.beforeEach(() => executeOnTestDb(SEED));
 
 test.afterAll(() => executeOnTestDb(CLEAR));
 
+test("the audit page renders with no errors in the browser console", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/audit");
+  await expect(page.getByRole("list", { name: "Audit log" }).getByRole("listitem")).toHaveCount(2);
+  await page.waitForLoadState("networkidle");
+
+  expect(errors).toEqual([]);
+});
+
 test("shows only the owner's audit entries, newest first, filtered by type", async ({ page }) => {
   await page.goto("/audit");
   await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();

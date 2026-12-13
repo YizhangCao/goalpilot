@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuditList, type AuditEntryView } from "@/components/audit-list";
 import { auditEventTypeSchema } from "@/lib/schemas/audit";
@@ -16,8 +17,11 @@ function toView(event: AuditEvent): AuditEntryView {
   };
 }
 
-// Reading searchParams makes this per request; entries are per owner and never cached.
+// Entries are per owner and per request: never prerender them into the static
+// shell. connection() comes first because the session lookup uses crypto
+// random values, which Next refuses while prerendering.
 async function Entries({ searchParams }: Pick<PageProps<"/audit">, "searchParams">) {
+  await connection();
   const parsed = auditEventTypeSchema.safeParse((await searchParams).type);
   const type = parsed.success ? parsed.data : null;
   const events = await list(await getCurrentOwnerId(), type ? { type } : {});
