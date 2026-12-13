@@ -47,8 +47,9 @@ test("create a goal, plan the week, approve a suggestion, and see the decision i
 
   // Approve the soonest suggestion.
   const pending = page.getByRole("list", { name: "Pending suggestions" }).getByRole("listitem");
+  // The list streams in after the page shell: wait for it before counting.
+  await expect(pending.first()).toBeVisible();
   const before = await pending.count();
-  expect(before).toBeGreaterThan(0);
   await pending
     .first()
     .getByRole("button", { name: `Approve ${title}` })
