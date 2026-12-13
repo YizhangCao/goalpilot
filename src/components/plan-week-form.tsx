@@ -51,6 +51,11 @@ export function PlanWeekForm({ action }: Props) {
             Saved {state.saved} {state.saved === 1 ? "suggestion" : "suggestions"} to the approval
             queue.
           </p>
+          {state.saved > 0 && (
+            <Link href="/queue" className="w-fit text-sm underline">
+              Review them in the approval queue
+            </Link>
+          )}
           {state.noFreeTime.length > 0 && (
             <ul aria-label="Goals with no free time" className="list-disc pl-5 text-sm">
               {state.noFreeTime.map((goal) => (
