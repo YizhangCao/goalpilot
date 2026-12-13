@@ -47,13 +47,23 @@ function calendar(count: number, extraLines: string[] = []): string {
   ].join("\r\n");
 }
 
-/** A valid calendar just under the limit: one event with a long, folded description. */
-function almostOneMegabyte(): string {
-  const short = calendar(1, ["DESCRIPTION:a"]);
-  const room = MAX_ICS_BYTES - 1024 - short.length;
-  // Each folded line is CRLF, a space and 73 characters: 76 bytes.
-  const folds = Array.from({ length: Math.floor(room / 76) }, () => ` ${"a".repeat(73)}`);
-  return calendar(1, ["DESCRIPTION:a", ...folds]);
+/**
+ * A valid calendar of exactly the limit: one event with a long, folded
+ * description. With the multipart framing the request is over 1 MB, the
+ * default Server Action body limit.
+ */
+function exactlyOneMegabyte(): string {
+  let room = MAX_ICS_BYTES - Buffer.byteLength(calendar(1, ["DESCRIPTION:a"]));
+  // A folded line is CRLF, a space and its text: 76 bytes with 73 characters.
+  let full = Math.floor(room / 76);
+  room -= full * 76;
+  // The last line needs at least one character: 4 bytes.
+  if (room < 4) {
+    full -= 1;
+    room += 76;
+  }
+  const folds = Array.from({ length: full }, () => ` ${"a".repeat(73)}`);
+  return calendar(1, ["DESCRIPTION:a", ...folds, ` ${"a".repeat(room - 3)}`]);
 }
 
 function file(name: string, text: string) {
@@ -85,15 +95,14 @@ test("upload an .ics file: its busy times are imported, the uploaded calendar is
   await expect(entries.first()).not.toContainText("Private appointment");
 });
 
-test("a file just under 1 MB is imported, and a larger one is refused with a clear message", async ({
+test("a file of exactly 1 MB is imported, and a larger one is refused with a clear message", async ({
   page,
 }) => {
   await page.goto("/settings");
   const upload = page.getByRole("form", { name: "Upload a calendar file" });
   const input = upload.getByLabel(/Calendar file/);
-  const big = almostOneMegabyte();
-  expect(Buffer.byteLength(big)).toBeGreaterThan(MAX_ICS_BYTES - 2048);
-  expect(Buffer.byteLength(big)).toBeLessThanOrEqual(MAX_ICS_BYTES);
+  const big = exactlyOneMegabyte();
+  expect(Buffer.byteLength(big)).toBe(MAX_ICS_BYTES);
 
   await input.setInputFiles(file("big.ics", big));
   await upload.getByRole("button", { name: "Import" }).click();
