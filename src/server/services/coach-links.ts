@@ -57,6 +57,58 @@ export async function createInvite(
   return { link, token };
 }
 
+/** The shape `createInvite` produces: 32 bytes, base64url, no padding. */
+const inviteTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export type AcceptResult =
+  | { ok: true; userId: string }
+  | { ok: false; reason: "invalid" | "expired" | "used" | "own_invite" | "already_coaching" };
+
+/**
+ * The signed-in coach accepts an invite. Only an `invited`, unexpired link
+ * can become `active`, and the change is one conditional update, so a token
+ * works once even when two coaches use it at the same moment. Unknown,
+ * malformed and revoked tokens all read as `invalid`. A user can't coach
+ * themselves, and a pair has at most one active link.
+ */
+export async function acceptInvite(
+  coachId: string,
+  token: string,
+  now: Date = new Date(),
+): Promise<AcceptResult> {
+  const coach = userIdSchema.parse(coachId);
+  const parsed = inviteTokenSchema.safeParse(token);
+  if (!parsed.success) return { ok: false, reason: "invalid" };
+
+  const link = await db.coachLink.findUnique({
+    where: { tokenHash: hashInviteToken(parsed.data) },
+    select: { id: true, userId: true, status: true, expiresAt: true },
+  });
+  if (!link || link.status === "revoked") return { ok: false, reason: "invalid" };
+  if (link.status === "active") return { ok: false, reason: "used" };
+  if (link.expiresAt.getTime() <= now.getTime()) return { ok: false, reason: "expired" };
+  if (link.userId === coach) return { ok: false, reason: "own_invite" };
+
+  return db.$transaction(async (tx): Promise<AcceptResult> => {
+    // Serializes accepts for this user and coach, so two different invites
+    // accepted at once can't leave two active links for the same pair.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${link.userId}), hashtext(${coach}))`;
+
+    const existing = await tx.coachLink.count({
+      where: { userId: link.userId, coachId: coach, status: "active" },
+    });
+    if (existing > 0) return { ok: false, reason: "already_coaching" };
+
+    const { count } = await tx.coachLink.updateMany({
+      where: { id: link.id, status: "invited", expiresAt: { gt: now } },
+      data: { status: "active", coachId: coach, acceptedAt: now },
+    });
+    // Lost a race: another accept (or a revoke) got there first.
+    if (count === 0) return { ok: false, reason: "used" };
+    return { ok: true, userId: link.userId };
+  });
+}
+
 /** The user's own coach links, newest first. */
 export async function listCoachLinks(userId: string): Promise<CoachLinkView[]> {
   const user = userIdSchema.parse(userId);
