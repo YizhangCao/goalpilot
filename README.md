@@ -61,8 +61,8 @@ Environment variables are set in Vercel (Settings → Environment Variables), ne
 | ----------------------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
 | `DATABASE_URL`                                        | Neon **production** branch (pooled)       | A separate Neon branch, never the production one |
 | `DATABASE_URL_UNPOOLED`                               | Same production branch, direct connection | Optional; only used by production builds         |
-| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Required once Google sign-in (#32) lands  | Required once Google sign-in (#32) lands         |
-| `DEV_OWNER_ID`, `E2E_TEST_AUTH`                       | **Never set**                             | **Never set**                                    |
+| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Required                                  | Required                                         |
+| `E2E_TEST_AUTH`                                       | **Never set**                             | **Never set**                                    |
 
 `VERCEL_ENV` is set by Vercel itself. The Vercel Neon integration provides `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 
