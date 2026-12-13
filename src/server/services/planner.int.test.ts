@@ -180,6 +180,20 @@ describe("planWeek: reads the chosen calendar source, runs the planner and saves
   });
 });
 
+describe("planWeek: with no calendar source chosen, nothing is planned", () => {
+  it("returns not_connected without reading a calendar, running the planner or saving anything", async () => {
+    await setCalendarSourceChoice(ALICE, { source: "none" });
+    await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+    const plan = vi.fn(deterministicPlanner.plan);
+
+    expect(await planWeek(ALICE, NOW, { plan })).toEqual({ status: "not_connected" });
+
+    expect(plan).not.toHaveBeenCalled();
+    expect(await savedFor(ALICE)).toEqual([]);
+    expect(await list(ALICE)).toEqual([]);
+  });
+});
+
 describe("planWeek: goals with no free time are listed, and nothing is saved for them", () => {
   it("lists a goal with no free time before its target date and saves no block for it", async () => {
     const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");

@@ -46,6 +46,18 @@ describe("PlanWeekForm", () => {
     expect(screen.queryByRole("list", { name: "Goals with no free time" })).toBeNull();
   });
 
+  it("with no calendar source, asks the user to choose one, with a link to Settings", async () => {
+    const { user } = setup({ status: "not_connected" });
+
+    await user.click(screen.getByRole("button", { name: "Plan my week" }));
+
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Choose a calendar source in Settings first, then plan your week.",
+    );
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+  });
+
   it("shows the error message as an alert", async () => {
     const { user } = setup({ status: "error", message: "Planning failed. Try again later." });
 

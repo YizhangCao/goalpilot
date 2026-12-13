@@ -37,6 +37,15 @@ describe("planMyWeek server action", () => {
     expect(await db.suggestion.count({ where: { ownerId: ALICE } })).toBe(0);
   });
 
+  it("returns not_connected when the session owner has no calendar source", async () => {
+    await db.goal.create({
+      data: { ownerId: BOB, title: "Thesis", targetDate: new Date(Date.now() + 30 * 86_400_000) },
+    });
+
+    expect(await planMyWeek()).toEqual({ status: "not_connected" });
+    expect(await db.suggestion.count()).toBe(0);
+  });
+
   it("returns each goal with no free time as its title and target date", async () => {
     await setCalendarSourceChoice(BOB, { source: "demo" });
     // Due in 10 minutes: no 30-minute block can fit before it.
