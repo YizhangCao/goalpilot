@@ -109,6 +109,28 @@ export async function acceptInvite(
   });
 }
 
+/**
+ * Revokes one of the user's own invited or active links. Returns false for a
+ * link that is already revoked, belongs to someone else or doesn't exist (all
+ * look the same). A revoked invite's token stops working; a revoked coach
+ * loses access at once, since every coach read checks for an active link.
+ */
+export async function revokeCoachLink(
+  userId: string,
+  linkId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const user = userIdSchema.parse(userId);
+  const id = z.string().min(1).safeParse(linkId);
+  if (!id.success) return false;
+
+  const { count } = await db.coachLink.updateMany({
+    where: { id: id.data, userId: user, status: { in: ["invited", "active"] } },
+    data: { status: "revoked", revokedAt: now },
+  });
+  return count > 0;
+}
+
 /** The user's own coach links, newest first. */
 export async function listCoachLinks(userId: string): Promise<CoachLinkView[]> {
   const user = userIdSchema.parse(userId);
