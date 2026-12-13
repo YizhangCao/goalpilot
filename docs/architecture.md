@@ -7,7 +7,7 @@ Browser ── Next.js App Router (Vercel)
              ├── Server Components / Server Actions ── src/server/services ── Prisma ── Neon PostgreSQL
              ├── Auth.js (Google OAuth: sign-in now; Calendar scope later, #33)
              ├── Planner service ── Planner interface ── deterministic planner (src/lib/planner, pure)
-             │        └── reads busy intervals ── src/server/calendar (readCalendarBusy, audited) ── demo source now; ICS (#28), Google Calendar read-only (#33) later
+             │        └── reads busy intervals ── src/server/calendar (readCalendarBusy, audited) ── demo source, uploaded .ics (#28); Google Calendar read-only (#33) later
              └── Vercel Cron ── /api/cron/daily-brief (V2)
 ```
 
@@ -119,10 +119,20 @@ interface Planner {
 
 Tracked in [#23](https://github.com/YizhangCao/goalpilot/issues/23). The planner never talks to a calendar directly. Busy times come from a `CalendarSource` (`src/server/calendar/source.ts`), an interface with one method, `getBusy(owner, range) → TimeRange[]`, that returns time ranges only, never event text.
 
-- **Sources.** The demo source (`demo.ts`) is the only one now: deterministic sample busy times relative to `now`, with no credentials, so the planner has real input before Google Calendar exists. ICS comes with #28 and Google Calendar (read-only) with #33. A new source is added to `CALENDAR_SOURCE_IDS`, to the `CalendarSourceKind` enum in `prisma/schema.prisma`, and to the registry in `sources.ts`.
+- **Sources.** Two sources need no credentials: the demo source (`demo.ts`), deterministic sample busy times relative to `now`, and the uploaded calendar (`ics/`, below). Google Calendar (read-only) comes with #33. A new source is added to `CALENDAR_SOURCE_IDS`, to the `CalendarSourceKind` enum in `prisma/schema.prisma`, and to the registry in `sources.ts`.
+- **No stale data.** A source that has no current busy times for the requested range throws `CalendarReconnectError` (`source.ts`) instead of returning a partial answer, so missing time is never read as free (US-2). The ICS source throws it when nothing was imported or the import doesn't cover the range; Google will throw it for an expired token (#33). A caller asks the user to reconnect and plans nothing.
 - **One way in, audited first.** Production code reads a calendar only through `readCalendarBusy(sourceId, owner, range, now)` in `sources.ts`. The source registry isn't exported. `readCalendarBusy` passes `recordReadInAuditLog` to `readBusy`, whose recorder parameter is required. `readBusy` checks the request, appends a `read` audit row with the source and the requested range (never the busy times or any event text), and only then calls the source. If the audit write fails, the source is never called.
 - **Untrusted output, bounded.** A request may cover at most `MAX_READ_DAYS` (31) days, the same bound as the planner's window. The source's result is parsed with zod and may hold at most `MAX_BUSY_RANGES` (2000) ranges, so a source can't flood the planner. Unknown keys (titles, descriptions) are stripped. Each range is clipped to the request and ranges left empty are dropped, since a valid ICS event can have zero length (RFC 5545 §3.6.1). A range whose start is after its end rejects the whole read.
-- **The user's choice.** `/settings` lets the user pick "Demo calendar" or "Not connected", saved per owner as a `CalendarSetting` row through `src/server/services/calendar-settings.ts`. No row means not connected.
+- **The user's choice.** `/settings` lets the user pick "Demo calendar", "Uploaded calendar (.ics)" or "Not connected", saved per owner as a `CalendarSetting` row through `src/server/services/calendar-settings.ts`. No row means not connected.
+
+### Uploaded calendar (.ics)
+
+Tracked in [#28](https://github.com/YizhangCao/goalpilot/issues/28). The user exports a calendar from any app and uploads the `.ics` file on `/settings`. The file is parsed once, on upload, with node-ical (see `CLAUDE.md` for why), and only busy times are kept.
+
+- **Upload.** The `uploadIcsCalendar` server action (`src/app/settings/actions.ts`) gets the owner from the session and reads only the `file` field. The form refuses a file over 1 MB before sending it, and the server checks again: the name must end in `.ics`, and the file must be non-empty and at most `MAX_ICS_BYTES` (1 MB). The Server Action body limit is raised to 1 MB + 64 KB in `next.config.ts` so a 1 MB file fits with its multipart framing. Errors are fixed messages (`ICS_ERROR_MESSAGES`), never text from the file.
+- **Parse.** `parseIcsBusy` (`src/server/calendar/ics/parse.ts`) is pure and runs with the console silenced. A warning from node-ical rejects the file (except its note that it kept the newest copy of a repeated event), since those warnings quote file content and mean it guessed. It returns the `VEVENT`s' busy times in the window. Recurring events are expanded there, with `EXDATE` and `RECURRENCE-ID` handled and node-ical's iteration cap (a rule that repeats too often rejects the file). Cancelled events are skipped, and all-day and floating times are read in the planner's zone. More than `MAX_ICS_INTERVALS` (2000) ranges, a time zone `Intl` doesn't know, or a malformed file rejects the whole file.
+- **Store.** `importIcsCalendar` (`src/server/services/ics-import.ts`) reads the 31 days from the upload (`MAX_READ_DAYS`). In one transaction it replaces the owner's previous `IcsImport` and its `IcsBusyInterval` rows (start and end only), selects `ics` as the owner's source, and appends a `read` audit row `{ source: "ics", events, range }`. A rejected file changes nothing.
+- **Read.** `createIcsSource` (`src/server/calendar/ics/source.ts`) returns the owner's stored ranges that overlap the request. A request outside the import's range throws `CalendarReconnectError`, so the user uploads again once the 31 days run out; `/settings` shows when the last import was made and until when it covers.
 
 ## Sign-in
 
@@ -140,7 +150,8 @@ Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email 
 - `Goal`: owner, title, description, targetDate, progress, status, timestamps.
 - `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`), transitions (actor and time of each status change), calendarEventId (V2).
 - `AuditEvent`: owner, type, summary (JSON), createdAt.
-- `CalendarSetting`: owner (the primary key, so one row per owner), source (`CalendarSourceKind`: `demo` now), updatedAt. No row means the calendar is not connected. `ownerId` is a plain string for now; the relation to `User` is tracked in #55.
+- `CalendarSetting`: owner (the primary key, so one row per owner), source (`CalendarSourceKind`: `demo` or `ics`), updatedAt. No row means the calendar is not connected. `ownerId` is a plain string for now; the relation to `User` is tracked in #55.
+- `IcsImport`: owner (the primary key: one import per owner), importedAt, rangeStart, rangeEnd. `IcsBusyInterval`: owner, start, end, with a foreign key to the owner's `IcsImport` (cascade on delete), so replacing an import removes its busy times. No event text is stored. `ownerId` is a plain string, as on `CalendarSetting` (#55).
 - V2: `DailyBrief` (owner, date, content), `CoachLink`, `Comment` (goal, author, body).
 
 ## Daily brief (V2)
