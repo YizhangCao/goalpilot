@@ -10,6 +10,8 @@ GoalPilot is a goal planner that plans _with_ the user: it reads the busy times 
 
 Next.js 16 App Router · TypeScript (strict) · Tailwind CSS v4 · Prisma + PostgreSQL on Neon · Auth.js with Google · Vitest · Playwright · Vercel (hosting and Cron).
 
+**ICS parsing (#28): node-ical**, pinned. It expands `RRULE` with `EXDATE`, `RECURRENCE-ID` and DST handled, and caps expansion (`maxIterations`), which matters for files users upload. We didn't pick ical.js, because time zones from a file go into a process-wide registry (one upload could change how another user's file parses) and it has had no npm release since August 2025. We didn't pick ts-ics, because it expands recurrences in UTC only, has no cap, and lets `UNTIL` override the caller's window. Decided December 13, 2026; the comparison is in the #28 PR.
+
 Your built-in Next.js knowledge may be out of date. Read `node_modules/next/dist/docs/` before using a Next API.
 
 ## Commands
