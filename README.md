@@ -68,11 +68,13 @@ You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.te
 
 ### Environment variables
 
-| File              | Variable            | What it is                                                                                                                                           |
-| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.env.local`      | `DATABASE_URL`      | Postgres (Neon) connection string for development                                                                                                    |
-| `.env.local`      | `DEV_OWNER_ID`      | Optional. The owner of all goals until Auth.js is wired up (defaults to `dev-user`; refused in production)                                           |
-| `.env.test.local` | `TEST_DATABASE_URL` | A **separate** database (e.g. a Neon `test` branch). Integration and E2E tests wipe it. Next.js skips `.env.local` in test mode, so it must go here. |
+| File              | Variable             | What it is                                                                                                                                           |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.env.local`      | `DATABASE_URL`       | Postgres (Neon) connection string for development                                                                                                    |
+| `.env.local`      | `AUTH_SECRET`        | Auth.js session secret, at least 32 characters (`npx auth secret` generates one)                                                                     |
+| `.env.local`      | `AUTH_GOOGLE_ID`     | Google OAuth client ID (scopes `openid email profile` only)                                                                                          |
+| `.env.local`      | `AUTH_GOOGLE_SECRET` | Google OAuth client secret                                                                                                                           |
+| `.env.test.local` | `TEST_DATABASE_URL`  | A **separate** database (e.g. a Neon `test` branch). Integration and E2E tests wipe it. Next.js skips `.env.local` in test mode, so it must go here. |
 
 ### Commands
 
@@ -83,7 +85,14 @@ You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.te
 
 ## Sign-in (Google)
 
-_Added with #32 (PR #60)._
+Sign-in uses Auth.js v5 with Google only (#32, PR #60): scopes `openid email profile`, no passwords, and database sessions stored through the Prisma adapter. Calendar access comes later with #33.
+
+- Set `AUTH_SECRET`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` in `.env.local` (see the table above). They are validated in `src/server/env.ts` and stay server-side.
+- Signed-out visitors to any page except `/` and `/sign-in` are redirected to `/sign-in`, then sent back to the page they asked for, but only if it is a same-origin path. API routes answer 401 instead.
+- The real check is on the server: every service call resolves the session user and fails without one. The redirect is only a convenience.
+- E2E tests sign in through a test-only route that works only with `E2E_TEST_AUTH=1`, outside production and with `VERCEL` unset. `vercel env pull` writes `VERCEL="1"` into `.env.local`, which turns it off; remove that line to run E2E locally.
+
+The design is in [`docs/architecture.md`](docs/architecture.md#sign-in).
 
 ## Tests
 

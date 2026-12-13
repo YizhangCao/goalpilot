@@ -1,12 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { deleteAllGoals, expect, test } from "./fixtures";
 
-// Start each test with no goals for the E2E owner (test database only).
-test.beforeEach(async ({ request }) => {
-  const res = await request.get("/api/goals");
-  expect(res.ok()).toBe(true);
-  for (const goal of (await res.json()) as { id: string }[]) {
-    expect((await request.delete(`/api/goals/${goal.id}`)).status()).toBe(204);
-  }
+// Start each test signed in, with no goals for the E2E user (test database only).
+test.beforeEach(async ({ page }) => {
+  await deleteAllGoals(page);
 });
 
 test("create, list, edit and delete goals", async ({ page }) => {
