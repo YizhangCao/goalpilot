@@ -295,3 +295,153 @@ describe("parseIcsBusy: rejected files (#28)", () => {
     expect(() => parseIcsBusy(text, { ...WINDOW, timeZone: "Not/AZone" })).toThrow(RangeError);
   });
 });
+
+describe("parseIcsBusy: recurring events (#28)", () => {
+  // US daylight saving time starts on March 14, 2027.
+  const MARCH = {
+    from: new Date("2027-03-01T00:00:00Z"),
+    to: new Date("2027-04-01T00:00:00Z"),
+    timeZone: "America/New_York",
+  };
+
+  /** A weekly Monday 9:00 New York meeting from March 1, 2027, plus extra lines and components. */
+  function weekly(extra: string[] = [], ...overrides: string[][]): string {
+    return calendar(
+      [
+        "BEGIN:VEVENT",
+        "UID:weekly@test",
+        "DTSTAMP:20270101T000000Z",
+        "DTSTART;TZID=America/New_York:20270301T090000",
+        "DTEND;TZID=America/New_York:20270301T100000",
+        "RRULE:FREQ=WEEKLY",
+        ...extra,
+        "END:VEVENT",
+      ],
+      ...overrides,
+    );
+  }
+
+  function override(recurrenceId: string, ...lines: string[]): string[] {
+    return [
+      "BEGIN:VEVENT",
+      "UID:weekly@test",
+      "DTSTAMP:20270101T000000Z",
+      `RECURRENCE-ID;TZID=America/New_York:${recurrenceId}`,
+      ...lines,
+      "END:VEVENT",
+    ];
+  }
+
+  it("expands a weekly event in the window and keeps 9:00 local across the DST change", () => {
+    expect(iso(parseIcsBusy(weekly(), MARCH))).toEqual([
+      ["2027-03-01T14:00:00.000Z", "2027-03-01T15:00:00.000Z"],
+      ["2027-03-08T14:00:00.000Z", "2027-03-08T15:00:00.000Z"],
+      ["2027-03-15T13:00:00.000Z", "2027-03-15T14:00:00.000Z"],
+      ["2027-03-22T13:00:00.000Z", "2027-03-22T14:00:00.000Z"],
+      ["2027-03-29T13:00:00.000Z", "2027-03-29T14:00:00.000Z"],
+    ]);
+  });
+
+  it("leaves out dates listed in EXDATE", () => {
+    const busy = parseIcsBusy(weekly(["EXDATE;TZID=America/New_York:20270315T090000"]), MARCH);
+    expect(iso(busy).map(([start]) => start)).not.toContain("2027-03-15T13:00:00.000Z");
+    expect(busy).toHaveLength(4);
+  });
+
+  it("uses the moved time of an instance changed with RECURRENCE-ID", () => {
+    const text = weekly(
+      [],
+      override(
+        "20270308T090000",
+        "DTSTART;TZID=America/New_York:20270308T110000",
+        "DTEND;TZID=America/New_York:20270308T120000",
+      ),
+    );
+    const starts = iso(parseIcsBusy(text, MARCH)).map(([start]) => start);
+    expect(starts).toContain("2027-03-08T16:00:00.000Z");
+    expect(starts).not.toContain("2027-03-08T14:00:00.000Z");
+  });
+
+  it("drops an instance cancelled with RECURRENCE-ID", () => {
+    const text = weekly(
+      [],
+      override(
+        "20270315T090000",
+        "DTSTART;TZID=America/New_York:20270315T090000",
+        "DTEND;TZID=America/New_York:20270315T100000",
+        "STATUS:CANCELLED",
+      ),
+    );
+    const starts = iso(parseIcsBusy(text, MARCH)).map(([start]) => start);
+    expect(starts).not.toContain("2027-03-15T13:00:00.000Z");
+    expect(starts).toHaveLength(4);
+  });
+
+  it("expands only inside the window for a series that started years ago", () => {
+    const text = calendar(
+      vevent("DTSTART:20200106T150000Z", "DTEND:20200106T160000Z", "RRULE:FREQ=WEEKLY;BYDAY=MO"),
+    );
+    const busy = parseIcsBusy(text, WINDOW);
+    expect(busy).toHaveLength(5);
+    expect(busy[0].start.toISOString()).toBe("2026-12-14T15:00:00.000Z");
+  });
+
+  it("expands a recurring all-day event and a recurring floating time in the user's time zone", () => {
+    const text = calendar(
+      vevent(
+        "DTSTART;VALUE=DATE:20261215",
+        "DTEND;VALUE=DATE:20261216",
+        "RRULE:FREQ=DAILY;COUNT=2",
+      ),
+      vevent("DTSTART:20261221T090000", "DTEND:20261221T093000", "RRULE:FREQ=DAILY;COUNT=2"),
+    );
+    expect(iso(parseIcsBusy(text, WINDOW))).toEqual([
+      ["2026-12-15T05:00:00.000Z", "2026-12-16T05:00:00.000Z"],
+      ["2026-12-16T05:00:00.000Z", "2026-12-17T05:00:00.000Z"],
+      ["2026-12-21T14:00:00.000Z", "2026-12-21T14:30:00.000Z"],
+      ["2026-12-22T14:00:00.000Z", "2026-12-22T14:30:00.000Z"],
+    ]);
+  });
+
+  it("rejects a rule it can't read", () => {
+    const text = calendar(
+      vevent("DTSTART:20261215T120000Z", "DTEND:20261215T130000Z", "RRULE:FREQ=SOMETIMES"),
+    );
+    expect(rejectionCode(text)).toBe("malformed");
+  });
+
+  it.each(["FREQ=SECONDLY", "FREQ=MINUTELY"])(
+    "rejects a rule that repeats too often (%s) with its own message",
+    (rule) => {
+      const text = calendar(
+        vevent("DTSTART:20261215T120000Z", "DTEND:20261215T120001Z", `RRULE:${rule}`),
+      );
+      expect(rejectionCode(text)).toBe("recurrence_too_large");
+      try {
+        parseIcsBusy(text, WINDOW);
+      } catch (error) {
+        expect((error as Error).message).toBe(
+          "A repeating event in the file repeats too often to import.",
+        );
+      }
+    },
+  );
+
+  it("rejects a hostile file of almost 1 MB of fast rules within seconds", () => {
+    const rules = ["FREQ=MINUTELY;BYHOUR=9", "FREQ=HOURLY;BYMONTH=2", "FREQ=SECONDLY;BYMONTH=2"];
+    const events: string[][] = [];
+    let size = 0;
+    for (let index = 0; size < MAX_ICS_BYTES - 1000; index += 1) {
+      const lines = vevent(
+        "DTSTART:20261215T090000Z",
+        "DTEND:20261215T090100Z",
+        `RRULE:${rules[index % rules.length]}`,
+      );
+      size += lines.join("\r\n").length + 2;
+      events.push(lines);
+    }
+    const started = performance.now();
+    expect(rejectionCode(calendar(...events))).toBe("too_many_events");
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
