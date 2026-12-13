@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
-// Under `next dev`, "/" reloads itself repeatedly in Playwright (see the
+// `page` is signed in as the E2E user (e2e/fixtures.ts). Under `next dev`, "/" reloads itself repeatedly in Playwright (see the
 // reload-loop issue), so the home link is checked in the served HTML and the
 // flow starts at /settings.
 test("the home page links to Calendar settings", async ({ request }) => {
