@@ -11,8 +11,16 @@ const GENERIC_ERROR = "Planning failed. Try again later.";
  * field can choose the owner or anything else.
  */
 export async function planMyWeek(): Promise<PlanWeekState> {
+  // Outside the try: a missing sign-in still throws UnauthorizedError.
   const owner = await getCurrentOwnerId();
-  const result = await planWeek(owner, new Date());
+  let result: Awaited<ReturnType<typeof planWeek>>;
+  try {
+    result = await planWeek(owner, new Date());
+  } catch (error) {
+    // The message can carry source data, so log only the error's class.
+    console.error("planMyWeek failed", { error: error instanceof Error ? error.name : "unknown" });
+    return { status: "error", message: GENERIC_ERROR };
+  }
   if (result.status === "error") return { status: "error", message: GENERIC_ERROR };
   if (result.status === "not_connected") return { status: "not_connected" };
   return {
