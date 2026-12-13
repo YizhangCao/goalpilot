@@ -131,12 +131,19 @@ export async function revokeCoachLink(
   return count > 0;
 }
 
+/** A link in the user's list, with who coaches through it (null until accepted). */
+export type CoachLinkListItem = CoachLinkView & { coachName: string | null };
+
 /** The user's own coach links, newest first. */
-export async function listCoachLinks(userId: string): Promise<CoachLinkView[]> {
+export async function listCoachLinks(userId: string): Promise<CoachLinkListItem[]> {
   const user = userIdSchema.parse(userId);
-  return db.coachLink.findMany({
+  const links = await db.coachLink.findMany({
     where: { userId: user },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: linkView,
+    select: { ...linkView, coach: { select: { name: true, email: true } } },
   });
+  return links.map(({ coach, ...link }) => ({
+    ...link,
+    coachName: coach ? (coach.name ?? coach.email ?? "A GoalPilot user") : null,
+  }));
 }
