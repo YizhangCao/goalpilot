@@ -75,7 +75,7 @@ Tracked in [#15](https://github.com/YizhangCao/goalpilot/issues/15). The plannin
 - `now` or a window bound is not a valid date, the window ends before it starts, or the window is longer than `MAX_WINDOW_DAYS` (31), so a run stays bounded;
 - working hours are not `"HH:MM"` from 00:00 to 23:59 with the start before the end;
 - a busy or pending range has an invalid date (empty ranges are skipped);
-- a setting is not a finite number above 0;
+- a setting is not a finite number above 0, or `minBlockMinutes` is above the 60-minute block length;
 - a goal has an invalid target date or a progress outside 0–100.
 
 The planner service still validates at its own boundary (zod for Google responses and user settings) and turns this error into a generic message for the user.
@@ -86,7 +86,7 @@ The planner service still validates at its own boundary (zod for Google response
 2. **Order goals by urgency.** Earliest target date first. Ties go to the goal with more remaining progress (`100 − progress`), then to the lower goal ID, so the order is always the same whatever order the goals came in.
 3. **Size each goal's need.** Remaining work = `(100 − progress)%` of the effort budget (default 10 hours per goal, a planner setting in V1, not a goal field), rounded down to whole minutes. If that is less than one minimum block, the goal has nothing left to plan: it gets no block and is not listed as unplaced.
 4. **Place blocks greedily.** For each goal in order, take the earliest free slot on a day the goal has no block yet. A slot that runs past the goal's `targetDate` is cut at it, and what is left must be at least the minimum block. The block starts at the slot's start and lasts up to 60 minutes, never more than the need left, and ends by the slot's end and the target date. Remove the block from the free slots and continue until the goal's need drops below one minimum block or no usable slot is left. The planning window is the other limit: an unstarted goal over a 7-day window gets at most 7 hours.
-5. **Reason.** Each block gets a reason from one template filled with the usable free window, whole days from `now` to the target date and the progress left, for example "Free 2-hour window, deadline in 3 days, 40% left" ("deadline today" under one day). It never includes calendar text and stays under the schema's 280 characters.
+5. **Reason.** Each block gets a reason from one template filled with the usable free window, the number of local calendar days (in the user's time zone) from `now` to the target date and the progress left, for example "Free 2-hour window, deadline in 3 days, 40% left" ("deadline today" when both fall on the same local day). It never includes calendar text and stays under the schema's 280 characters.
 6. **No free time.** A goal with need that got no block at all is listed in `unplaced` with `no_free_time`. A goal that got some blocks but not its whole need is not listed. The UI shows it ("No free time before Dec 12"); nothing is saved as a suggestion.
 
 **Output** (`PlanResult`): `{ blocks: { goalId, start, end, reason }[], unplaced: { goalId, reason: "no_free_time" }[] }`, with blocks grouped by goal in urgency order. `deterministicPlanner` wraps `planBlocks` in the async `Planner` interface below.
@@ -95,7 +95,7 @@ The planner service still validates at its own boundary (zod for Google response
 
 - No block overlaps a busy interval or an existing pending suggestion, and no two blocks overlap. Ranges that only touch at an edge don't overlap.
 - Every block ends no later than its goal's `targetDate`, the same rule `checkSuggestionAgainstGoals` enforces.
-- Every block lies inside one local day's working hours and inside the planning window, starts no earlier than `now`, and is 30 to 60 minutes long. A goal gets at most one block per local day.
+- Every block lies inside one local day's working hours and inside the planning window, starts no earlier than `now`, and is `minBlockMinutes` (default 30) to 60 minutes long. A goal gets at most one block per local day.
 - A goal's planned time never exceeds its share of the effort budget.
 - With no free time before a goal's target date, the goal gets no block and is listed as `no_free_time`.
 - Every block parses with the suggestion schema and passes `checkSuggestionAgainstGoals`.
