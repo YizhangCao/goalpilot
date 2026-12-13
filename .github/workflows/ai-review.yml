@@ -1,0 +1,41 @@
+name: AI review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+# Least privilege: read the repo and the linked issue, comment on the PR.
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Gemini C.L.E.A.R. review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the review script only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/ai-review
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Review the PR with one Gemini API call
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        # The script handles every error itself; this is a second guard so the
+        # review can never fail CI.
+        continue-on-error: true
+        env:
+          # Free Google AI Studio key. Empty on fork and Dependabot PRs; the
+          # script then skips the review. Never printed or logged.
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+        with:
+          script: |
+            await require("./.github/ai-review/review.cjs").run({ github, context, core, fetch, env: process.env });

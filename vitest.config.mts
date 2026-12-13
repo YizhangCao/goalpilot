@@ -51,11 +51,12 @@ export default defineConfig({
         },
       },
       {
-        // Claude Code sub-agents and their hook scripts, and the git hooks.
+        // Claude Code sub-agents and their hook scripts, the git hooks, and the
+        // CI review workflow.
         test: {
           name: "tooling",
           environment: "node",
-          include: [".claude/**/*.test.ts", ".githooks/**/*.test.ts"],
+          include: [".claude/**/*.test.ts", ".githooks/**/*.test.ts", ".github/**/*.test.ts"],
         },
       },
     ],
