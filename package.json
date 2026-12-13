@@ -11,6 +11,7 @@
     "format:check": "prettier --check .",
     "typecheck": "next typegen && tsc --noEmit",
     "postinstall": "prisma generate",
+    "prepare": "node .githooks/run-install.mjs",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:int": "vitest run --project int",
@@ -19,9 +20,11 @@
     "db:migrate": "prisma migrate dev"
   },
   "dependencies": {
+    "@auth/prisma-adapter": "2.11.3",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "next": "16.4.6",
+    "next-auth": "5.0.0-beta.32",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "0.0.1",
@@ -44,6 +47,7 @@
     "@vitest/coverage-v8": "5.1.1",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "fast-check": "4.11.0",
     "jsdom": "31.0.1",
     "prettier": "3.10.2",
     "prisma": "7.10.1",
