@@ -8,6 +8,7 @@ Browser ── Next.js App Router (Vercel)
              ├── Auth.js (Google OAuth: sign-in now; Calendar scope later, #33)
              ├── Planner service ── Planner interface ── deterministic planner (src/lib/planner, pure)
              │        └── reads busy intervals ── src/server/calendar (readCalendarBusy, audited) ── demo source now; ICS (#28), Google Calendar read-only (#33) later
+             ├── Approval service (/queue) ── re-checks the slot through readCalendarBusy ── approve / reject / conflict + decision audit row
              └── Vercel Cron ── /api/cron/daily-brief (V2)
 ```
 
@@ -109,6 +110,13 @@ The planner service still validates at its own boundary (zod for Google response
 4. It checks each block again before saving it: the times go through `toISOString()` and `plannedBlockSchema` (`src/lib/schemas/suggestion.ts`), then `checkSuggestionAgainstGoals` (the goal belongs to the owner, and the block ends by its target date), then `overlapsBusy` against the busy intervals, the pending suggestions and the blocks already accepted in this run. A block that fails a check is dropped and logged with a reason code only (never calendar data), and never saved.
 5. It saves the accepted blocks in one transaction: each becomes a `pending` suggestion plus a `suggestion` audit row (suggestion ID, goal ID, range), so the run is saved whole or not at all.
 6. Goals the planner lists as `no_free_time` are returned with their title and target date, and the UI shows "<title>: No free time before Dec 12". Nothing is saved for them.
+
+**Approval service** (`src/server/services/approval.ts`, [#25](https://github.com/YizhangCao/goalpilot/issues/25)): the `/queue` page and its two server actions, `approveSuggestionAction(id)` and `rejectSuggestionAction(id)` in `src/app/queue/actions.ts`. Each action gets the owner from the session and treats the ID as untrusted input.
+
+- `listQueue(owner)` returns the owner's `pending` suggestions soonest first, and their decided ones (any other status) latest first. Each decided item carries its decision time, taken from its last transition. The page shows them in "Pending" and "Decided" sections. Each pending item has an "Approve <goal title>" and a "Reject <goal title>" button.
+- `approveSuggestion(owner, id, now)` and `rejectSuggestion(owner, id, now)` load the suggestion by `{ id, ownerId: owner }`, and its goal by `{ id: suggestion.goalId, ownerId: owner }`, because the database has no composite key tying the two yet. A missing ID, another user's ID, a goal that isn't the owner's or a suggestion that isn't `pending` all throw the same `ApprovalError`. The action turns it into "That suggestion can't be changed. Refresh and try again." and logs only the error's class name.
+- Before approving, the service re-reads the slot's range from the owner's calendar source through `readCalendarBusy`, so the read is audited. If the slot now overlaps a busy time, the suggestion is marked `conflict` instead of `approved`. With no calendar source the slot can't be checked, so approving fails closed (`CalendarNotConnectedError`): nothing changes and the user is asked to choose a source in Settings. Rejecting needs no calendar read.
+- The status change, through the transitions in `src/lib/approval/queue.ts`, and its `decision` audit row (`{ suggestionId, decision }`) commit in one transaction. The update matches only a row that is still `pending`, so a second, concurrent decision fails instead of overwriting the first.
 
 ### Planner interface and an optional LLM planner
 
