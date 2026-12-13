@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getCurrentOwnerId } from "@/server/auth";
+import { seedUsers } from "../../../../test/seed-users";
 import { GET, POST } from "./route";
 
 vi.mock("@/server/auth", () => ({ getCurrentOwnerId: vi.fn() }));
@@ -15,7 +16,7 @@ function post(body: unknown) {
 }
 
 beforeEach(async () => {
-  await db.goal.deleteMany();
+  await seedUsers("alice", "bob");
   asOwner("alice");
 });
 
@@ -60,6 +61,28 @@ describe("POST /api/goals", () => {
   it("returns 400 for a malformed JSON body", async () => {
     const res = await POST(post("{not json"));
     expect(res.status).toBe(400);
+  });
+});
+
+describe("signed out (#32)", () => {
+  beforeEach(async () => {
+    const { UnauthorizedError } = await import("@/server/errors");
+    vi.mocked(getCurrentOwnerId).mockRejectedValue(new UnauthorizedError());
+  });
+
+  it("GET returns 401 and no goals", async () => {
+    await db.goal.create({
+      data: { ownerId: "alice", title: "Private", targetDate: new Date("2026-12-20") },
+    });
+    const res = await GET();
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "Sign in required" });
+  });
+
+  it("POST returns 401 and writes nothing, even with an ownerId in the body", async () => {
+    const res = await POST(post({ title: "Sneaky", targetDate: "2026-12-20", ownerId: "alice" }));
+    expect(res.status).toBe(401);
+    expect(await db.goal.count()).toBe(0);
   });
 });
 

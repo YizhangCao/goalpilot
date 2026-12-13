@@ -1,13 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 import { db } from "@/server/db";
+import { seedUsers } from "../../../test/seed-users";
 import { createGoal, deleteGoal, listGoals, updateGoal } from "./goals";
 
 const ALICE = "owner-alice";
 const BOB = "owner-bob";
 
 beforeEach(async () => {
-  await db.goal.deleteMany();
+  await seedUsers(ALICE, BOB);
 });
 
 afterAll(async () => {

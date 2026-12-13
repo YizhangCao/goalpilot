@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getCurrentOwnerId } from "@/server/auth";
 import { createGoal } from "@/server/services/goals";
+import { seedUsers } from "../../../../../test/seed-users";
 import { DELETE, PATCH } from "./route";
 
 vi.mock("@/server/auth", () => ({ getCurrentOwnerId: vi.fn() }));
@@ -25,7 +26,7 @@ function del(id: string) {
 let goalId: string;
 
 beforeEach(async () => {
-  await db.goal.deleteMany();
+  await seedUsers("alice", "bob");
   goalId = (await createGoal("alice", { title: "Apply to jobs", targetDate: "2026-12-20" })).id;
   asOwner("alice");
 });

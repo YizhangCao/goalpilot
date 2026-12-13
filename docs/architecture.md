@@ -5,7 +5,7 @@
 ```
 Browser ── Next.js App Router (Vercel)
              ├── Server Components / Server Actions ── src/server/services ── Prisma ── Neon PostgreSQL
-             ├── Auth.js (Google OAuth: sign-in + Calendar scope)
+             ├── Auth.js (Google OAuth: sign-in now; Calendar scope later, #33)
              ├── Planner service ── Planner interface ── deterministic planner (src/lib/planner, pure)
              │        └── reads busy intervals ── src/server/calendar ── Google Calendar (read)
              └── Vercel Cron ── /api/cron/daily-brief (V2)
@@ -97,9 +97,19 @@ interface Planner {
 
 `deterministicPlanner` is the only implementation and the default. An optional LLM-backed planner could be added later behind the same interface. It would be **off by default**, turned on only by an explicit server setting, and never needed for any feature to work. Its output would go through the same checks as above before anything is saved, so the approval queue, audit log and invariants stay the same. Turning it on would bring the OWASP LLM risks back into scope (see `security.md`), and they would need to be handled first.
 
+## Sign-in
+
+Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email profile` (Calendar comes with #33), database sessions in the Prisma adapter tables.
+
+- `getCurrentOwnerId()` (`src/server/auth.ts`) returns the session user's ID or throws `UnauthorizedError`, which route handlers turn into 401. This server-side check is the security boundary.
+- `src/proxy.ts` redirects signed-out visitors of every page except `/` and `/sign-in` to `/sign-in?callbackUrl=<page>`. It skips API routes, which answer 401 instead. The proxy is a convenience, not the boundary.
+- After sign-in the user returns to `callbackUrl` only if it is a same-origin relative path (`safeReturnPath` in `src/lib/auth/`, also applied in the Auth.js `redirect` callback); anything else goes to `/`.
+- `AUTH_SECRET`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` are validated in `src/server/env.ts` and stay server-side.
+- E2E tests sign in through `POST /api/test/sign-in`, which works only with `E2E_TEST_AUTH=1`, a `NODE_ENV` other than production and `VERCEL` unset (two independent guards); otherwise it returns 404. `vercel env pull` writes `VERCEL="1"` into `.env.local`, which turns the E2E sign-in off locally; remove that line to run E2E.
+
 ## Data model (initial)
 
-- `User`, `Account`, `Session`: Auth.js Prisma adapter tables. Google refresh tokens are stored on `Account`.
+- `User`, `Account`, `Session`, `VerificationToken`: Auth.js Prisma adapter tables. Google tokens are stored on `Account`. `Goal.ownerId` is a foreign key to `User` (cascade on delete).
 - `Goal`: owner, title, description, targetDate, progress, status, timestamps.
 - `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`), transitions (actor and time of each status change), calendarEventId (V2).
 - `AuditEvent`: owner, type, summary (JSON), createdAt.

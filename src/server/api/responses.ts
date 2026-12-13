@@ -1,5 +1,6 @@
 import "server-only";
 import { z, ZodError } from "zod";
+import { UnauthorizedError } from "@/server/errors";
 
 /** Thrown for request bodies that aren't valid JSON. */
 export class BadRequestError extends Error {}
@@ -23,6 +24,9 @@ export function errorResponse(error: unknown): Response {
       { error: "Invalid input", fields: z.flattenError(error).fieldErrors },
       { status: 400 },
     );
+  }
+  if (error instanceof UnauthorizedError) {
+    return Response.json({ error: "Sign in required" }, { status: 401 });
   }
   if (error instanceof BadRequestError) {
     return Response.json({ error: error.message }, { status: 400 });
