@@ -6,12 +6,14 @@ import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schema
 import { DEMO_TIME_ZONE } from "@/server/calendar/demo";
 import { readCalendarBusy } from "@/server/calendar/sources";
 import { db } from "@/server/db";
+import { append } from "@/server/services/audit";
 import { getCalendarSourceChoice } from "@/server/services/calendar-settings";
 import { listGoals } from "@/server/services/goals";
 
 /** How far ahead "Plan my week" plans. */
 export const PLANNING_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SAVE_TIMEOUT_MS = 20_000;
 
 /** Until users have a time zone setting, plan in the demo calendar's zone. */
 const PLANNING_TIME_ZONE = DEMO_TIME_ZONE;
@@ -99,8 +101,24 @@ export async function planWeek(
     accepted.push(checked.data);
   }
 
-  await db.suggestion.createMany({
-    data: accepted.map((block) => ({ ownerId: owner, ...block })),
-  });
+  // One transaction: every suggestion commits with its audit row, or none do.
+  // A week can hold dozens of blocks at two round trips each, so allow more
+  // than Prisma's 5-second default.
+  await db.$transaction(
+    async (tx) => {
+      for (const block of accepted) {
+        const suggestion = await tx.suggestion.create({ data: { ownerId: owner, ...block } });
+        await append(tx, owner, {
+          type: "suggestion",
+          summary: {
+            suggestionId: suggestion.id,
+            goalId: suggestion.goalId,
+            range: { start: suggestion.start.toISOString(), end: suggestion.end.toISOString() },
+          },
+        });
+      }
+    },
+    { timeout: SAVE_TIMEOUT_MS },
+  );
   return { status: "planned", saved: accepted.length };
 }
