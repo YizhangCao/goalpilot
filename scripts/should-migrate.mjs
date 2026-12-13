@@ -15,6 +15,24 @@ export function shouldMigrate(env) {
 }
 
 /**
+ * A production build must come from a commit on `main`. Any other production
+ * build (a promoted preview from another branch, or `vercel --prod` with no Git
+ * ref) would ship code whose migrations never ran, so the build fails with this
+ * message instead. Returns null when the build may go ahead.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @returns {string | null}
+ */
+export function productionRefError(env) {
+  if (env.VERCEL_ENV !== "production" || env.VERCEL_GIT_COMMIT_REF === "main") return null;
+  const ref = env.VERCEL_GIT_COMMIT_REF || "unset";
+  return (
+    `Refusing a production build from ref ${ref}: production deploys only from commits on main, ` +
+    "so that migrations run. Merge the change to main to deploy it."
+  );
+}
+
+/**
  * The URL `prisma migrate deploy` should use. Migrate takes advisory locks,
  * which a pooled (PgBouncer) connection can't hold, so prefer the direct URL
  * the Vercel Neon integration provides.
