@@ -68,10 +68,44 @@ describe("readBusy: busy ranges are parsed with zod", () => {
   it.each([
     ["an invalid date", { start: "not a date", end: "2026-12-11T18:00:00Z" }],
     ["start after end", { start: "2026-12-11T19:00:00Z", end: "2026-12-11T18:00:00Z" }],
-    ["start equal to end", { start: "2026-12-11T18:00:00Z", end: "2026-12-11T18:00:00Z" }],
     ["a missing start", { end: "2026-12-11T18:00:00Z" }],
   ])("rejects a source result with %s", async (_name, item) => {
     await expect(readBusy(fakeSource([item]), OWNER, RANGE, noRecord)).rejects.toThrow();
+  });
+});
+
+describe("readBusy: ranges are clipped to the request and empty ones dropped before the parse", () => {
+  const busy = { start: "2026-12-11T17:00:00Z", end: "2026-12-11T18:00:00Z" };
+  const busyAsDates = { start: new Date(busy.start), end: new Date(busy.end) };
+
+  // RFC 5545 3.6.1: an event with a DTSTART time and no DTEND ends when it starts.
+  it("drops a zero-length range instead of rejecting the whole read", async () => {
+    const zeroLength = { start: "2026-12-11T20:00:00Z", end: "2026-12-11T20:00:00Z" };
+    expect(await readBusy(fakeSource([busy, zeroLength]), OWNER, RANGE, noRecord)).toEqual([
+      busyAsDates,
+    ]);
+  });
+
+  it("clips a range that crosses the start or the end of the request", async () => {
+    const source = fakeSource([
+      { start: "2026-12-09T22:00:00Z", end: "2026-12-10T01:00:00Z" },
+      { start: "2026-12-16T23:00:00Z", end: "2026-12-17T02:00:00Z" },
+    ]);
+    expect(await readBusy(source, OWNER, RANGE, noRecord)).toEqual([
+      { start: RANGE.start, end: new Date("2026-12-10T01:00:00Z") },
+      { start: new Date("2026-12-16T23:00:00Z"), end: RANGE.end },
+    ]);
+  });
+
+  it("drops a range outside the request, including one that only touches its edge", async () => {
+    const source = fakeSource([
+      { start: "2026-12-08T10:00:00Z", end: "2026-12-08T11:00:00Z" },
+      { start: "2026-12-09T23:00:00Z", end: RANGE.start.toISOString() },
+      busy,
+      { start: RANGE.end.toISOString(), end: "2026-12-17T01:00:00Z" },
+      { start: "2026-12-20T10:00:00Z", end: "2026-12-20T11:00:00Z" },
+    ]);
+    expect(await readBusy(source, OWNER, RANGE, noRecord)).toEqual([busyAsDates]);
   });
 
   it("rejects a result that isn't a list", async () => {
