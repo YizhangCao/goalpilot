@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TimeRange } from "@/lib/approval/queue";
-import { MAX_READ_DAYS, readBusy, type CalendarSource, type RecordRead } from "./source";
+import {
+  MAX_BUSY_RANGES,
+  MAX_READ_DAYS,
+  readBusy,
+  type CalendarSource,
+  type RecordRead,
+} from "./source";
 
 const OWNER = "owner-alice";
 const RANGE: TimeRange = {
@@ -23,6 +29,25 @@ function fakeSource(result: unknown[]): CalendarSource & { calls: [string, TimeR
     },
   };
 }
+
+describe("readBusy: a source's result is bounded", () => {
+  const hourAt = (i: number) => ({
+    start: new Date(RANGE.start.getTime() + i * 60_000).toISOString(),
+    end: new Date(RANGE.start.getTime() + (i + 1) * 60_000).toISOString(),
+  });
+
+  it("accepts a source that returns exactly MAX_BUSY_RANGES ranges", async () => {
+    const result = Array.from({ length: MAX_BUSY_RANGES }, (_, i) => hourAt(i));
+    expect(await readBusy(fakeSource(result), OWNER, RANGE, noRecord)).toHaveLength(
+      MAX_BUSY_RANGES,
+    );
+  });
+
+  it("rejects a source that returns more than MAX_BUSY_RANGES ranges", async () => {
+    const result = Array.from({ length: MAX_BUSY_RANGES + 1 }, (_, i) => hourAt(i));
+    await expect(readBusy(fakeSource(result), OWNER, RANGE, noRecord)).rejects.toThrow();
+  });
+});
 
 describe("readBusy: busy ranges are parsed with zod", () => {
   it("passes the owner and range to the source and returns its ranges as Dates", async () => {
