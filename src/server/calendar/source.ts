@@ -35,7 +35,13 @@ const requestedRangeSchema = timeRangeSchema.refine(
   (range) => range.end.getTime() - range.start.getTime() <= MAX_READ_MS,
   { message: `range must be at most ${MAX_READ_DAYS} days` },
 );
-const busySchema = z.array(timeRangeSchema);
+/**
+ * Most busy ranges one read may return. A busy calendar has a few dozen events
+ * a week, so 2000 over at most 31 days leaves room while keeping an untrusted
+ * source (ICS in #28, Google in #33) from flooding the planner.
+ */
+export const MAX_BUSY_RANGES = 2000;
+const busySchema = z.array(timeRangeSchema).max(MAX_BUSY_RANGES);
 
 /**
  * Reads the owner's busy ranges from a source. The request is checked first,
