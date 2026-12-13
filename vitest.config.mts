@@ -23,7 +23,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           server: inlineDeps,
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
           exclude: ["src/**/*.int.test.ts"],
         },
       },
