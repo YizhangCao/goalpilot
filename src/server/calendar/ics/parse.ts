@@ -1,5 +1,5 @@
 import "server-only";
-import ical, { type EventInstance, type VEvent } from "node-ical";
+import ical, { type EventInstance, type ExpandRecurringEventOptions, type VEvent } from "node-ical";
 import type { TimeRange } from "@/lib/approval/queue";
 import { IcsImportError } from "./errors";
 import { MAX_ICS_BYTES } from "./upload";
@@ -51,7 +51,9 @@ export function parseIcsBusy(text: string, window: IcsWindow): TimeRange[] {
     checkEvent(event);
     if (event.status === "CANCELLED") continue;
 
-    for (const instance of quietly(() => ical.expandRecurringEvent(event, expansion))) {
+    for (const instance of quietly(() => expand(event, expansion))) {
+      // An instance moved with RECURRENCE-ID can itself be cancelled.
+      if (instance.event.status === "CANCELLED") continue;
       const range = clip(toUserZone(instance, zone), window);
       if (!range) continue;
       busy.push(range);
@@ -103,7 +105,8 @@ function quietly<T>(read: () => T): T {
   let result: T;
   try {
     result = read();
-  } catch {
+  } catch (error) {
+    if (error instanceof IcsImportError) throw error;
     throw new IcsImportError("malformed");
   } finally {
     methods.forEach((method, index) => {
@@ -112,6 +115,23 @@ function quietly<T>(read: () => T): T {
   }
   if (fellBack) throw new IcsImportError("malformed");
   return result;
+}
+
+/**
+ * The event's instances, with EXDATE and RECURRENCE-ID applied. node-ical stops
+ * a rule after 10,000 recurrence periods in the range (`maxIterations`, left at
+ * its default), so FREQ=SECONDLY or FREQ=MINUTELY over a month is refused
+ * instead of producing millions of instances.
+ */
+function expand(event: VEvent, range: ExpandRecurringEventOptions): EventInstance[] {
+  try {
+    return ical.expandRecurringEvent(event, range);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Maximum iterations")) {
+      throw new IcsImportError("recurrence_too_large");
+    }
+    throw error;
+  }
 }
 
 function isValidDate(value: unknown): value is Date {
