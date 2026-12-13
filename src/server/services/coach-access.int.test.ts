@@ -55,23 +55,41 @@ describe("an active coach can't write the user's goals", () => {
   });
 });
 
-describe("the coach-facing module reaches goals only", () => {
+describe("the coach-facing module reaches goals and comments only", () => {
   const source = readFileSync(new URL("./coaching.ts", import.meta.url), "utf8");
 
-  it("exports only the two read functions", () => {
-    expect(Object.keys(coaching).sort()).toEqual(["listCoacheeGoals", "listCoachees"]);
+  it("exports the goal reads and the comment functions (#30), nothing else", () => {
+    expect(Object.keys(coaching).sort()).toEqual([
+      "addCoacheeComment",
+      "listCoacheeComments",
+      "listCoacheeGoals",
+      "listCoachees",
+    ]);
   });
 
   it("imports nothing that reaches calendar, suggestion, brief or audit data", () => {
     const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).sort();
-    expect(imports).toEqual(["@/generated/prisma/client", "@/server/db", "zod"]);
+    expect(imports).toEqual([
+      "@/generated/prisma/client",
+      "@/lib/schemas/comment",
+      "@/lib/schemas/goal",
+      "@/server/db",
+      "zod",
+    ]);
   });
 
-  it("queries only the goal and coach link tables, and never writes", () => {
+  it("queries only the goal, coach link and comment tables", () => {
     const models = new Set([...source.matchAll(/\bdb\.(\w+)\./g)].map((m) => m[1]));
-    expect([...models].sort()).toEqual(["coachLink", "goal"]);
-    expect(source).not.toMatch(
-      /\.(create|createMany|update|updateMany|upsert|delete|deleteMany|\$executeRaw|\$queryRaw)\w*\(/,
-    );
+    expect([...models].sort()).toEqual(["coachLink", "comment", "goal"]);
+  });
+
+  it("makes one kind of write: creating a comment (#30)", () => {
+    const writes = [
+      ...source.matchAll(
+        /\.(\w+)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\w*\(/g,
+      ),
+    ].map((m) => `${m[1]}.${m[2]}`);
+    expect(writes).toEqual(["comment.create"]);
+    expect(source).not.toMatch(/\$executeRaw|\$queryRaw|\$transaction/);
   });
 });
