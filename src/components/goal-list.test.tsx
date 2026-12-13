@@ -44,19 +44,61 @@ describe("GoalList", () => {
 
   it("renders titles as plain text", () => {
     render(<GoalList goals={goals} />);
-    expect(screen.getByText("<b>Not HTML</b>")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "<b>Not HTML</b>" })).toBeTruthy();
+    expect(document.querySelector("b")).toBeNull();
+  });
+
+  describe("button names include the goal title (#13)", () => {
+    it("names each goal's Edit and Delete buttons after the goal", () => {
+      render(<GoalList goals={goals} />);
+
+      for (const { title } of goals) {
+        expect(screen.getByRole("button", { name: `Edit ${title}` })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: `Delete ${title}` })).toBeInTheDocument();
+      }
+    });
+
+    it.each(["Edit", "Delete"])(
+      "keeps %s as the visible text and adds the title as visually hidden text, not aria-label",
+      (action) => {
+        render(<GoalList goals={goals} />);
+
+        const button = screen.getByRole("button", { name: `${action} Finish thesis` });
+        expect(button.hasAttribute("aria-label")).toBe(false);
+        expect(button.firstChild?.textContent).toBe(action);
+        expect(within(button).getByText("Finish thesis")).toHaveClass("sr-only");
+      },
+    );
+
+    it("renames the buttons when a goal's title changes", () => {
+      const { rerender } = render(<GoalList goals={goals} />);
+      rerender(<GoalList goals={[{ ...goals[0], title: "Finish thesis (v2)" }, goals[1]]} />);
+
+      expect(screen.getByRole("button", { name: "Edit Finish thesis (v2)" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Delete Finish thesis (v2)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Edit Finish thesis" })).toBeNull();
+    });
+
+    it("names the edit form after the goal", async () => {
+      render(<GoalList goals={goals} />);
+      await userEvent.setup().click(screen.getByRole("button", { name: "Edit Finish thesis" }));
+
+      expect(screen.getByRole("form", { name: "Edit goal: Finish thesis" })).toBeInTheDocument();
+    });
   });
 
   it("switches a row into an edit form and back", async () => {
     const user = userEvent.setup();
     render(<GoalList goals={goals} />);
 
-    await user.click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
-    const form = screen.getByRole("form", { name: "Edit goal" });
+    await user.click(
+      within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }),
+    );
+    const form = screen.getByRole("form", { name: "Edit goal: Finish thesis" });
     expect(within(form).getByLabelText("Title")).toHaveProperty("value", "Finish thesis");
 
     await user.click(within(form).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Edit goal: Finish thesis" })).toBeNull();
   });
 
   it.each(["click", "Enter"])(
@@ -65,7 +107,9 @@ describe("GoalList", () => {
       const user = userEvent.setup();
       render(<GoalList goals={goals} />);
 
-      const edit = within(item("Finish thesis")).getByRole("button", { name: "Edit" });
+      const edit = within(item("Finish thesis")).getByRole("button", {
+        name: "Edit Finish thesis",
+      });
       if (how === "click") {
         await user.click(edit);
       } else {
@@ -73,7 +117,7 @@ describe("GoalList", () => {
         await user.keyboard("{Enter}");
       }
 
-      const form = screen.getByRole("form", { name: "Edit goal" });
+      const form = screen.getByRole("form", { name: "Edit goal: Finish thesis" });
       expect(within(form).getByLabelText("Title")).toHaveFocus();
     },
   );
@@ -83,25 +127,33 @@ describe("GoalList", () => {
     const user = userEvent.setup();
     render(<GoalList goals={goals} />);
 
-    await user.click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
-    const form = screen.getByRole("form", { name: "Edit goal" });
+    await user.click(
+      within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }),
+    );
+    const form = screen.getByRole("form", { name: "Edit goal: Finish thesis" });
     await user.click(within(form).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
-    expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+    expect(screen.queryByRole("form", { name: "Edit goal: Finish thesis" })).toBeNull();
+    expect(
+      within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }),
+    ).toHaveFocus();
   });
 
   it("moves focus to the goal's Edit button after Cancel", async () => {
     const user = userEvent.setup();
     render(<GoalList goals={goals} />);
 
-    await user.click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
-    const form = screen.getByRole("form", { name: "Edit goal" });
+    await user.click(
+      within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }),
+    );
+    const form = screen.getByRole("form", { name: "Edit goal: Finish thesis" });
     await user.click(within(form).getByRole("button", { name: "Cancel" }));
 
-    expect(screen.queryByRole("form", { name: "Edit goal" })).toBeNull();
-    expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+    expect(screen.queryByRole("form", { name: "Edit goal: Finish thesis" })).toBeNull();
+    expect(
+      within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }),
+    ).toHaveFocus();
   });
 
   it("does nothing when the delete confirmation is dismissed", async () => {
@@ -111,7 +163,7 @@ describe("GoalList", () => {
 
     await userEvent
       .setup()
-      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete Finish thesis" }));
 
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('"Finish thesis"'));
     expect(fetchMock).not.toHaveBeenCalled();
@@ -122,7 +174,7 @@ describe("GoalList", () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<GoalList goals={goals} />);
 
-    const del = within(item("Finish thesis")).getByRole("button", { name: "Delete" });
+    const del = within(item("Finish thesis")).getByRole("button", { name: "Delete Finish thesis" });
     await userEvent.setup().click(del);
 
     expect(del).toHaveFocus();
@@ -135,7 +187,7 @@ describe("GoalList", () => {
 
     await userEvent
       .setup()
-      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete Finish thesis" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith(`/api/goals/${goals[0].id}`, { method: "DELETE" });
@@ -151,18 +203,24 @@ describe("GoalList", () => {
           <GoalList goals={list} />
         </>,
       );
-      await userEvent.setup().click(within(item(title)).getByRole("button", { name: "Delete" }));
+      await userEvent
+        .setup()
+        .click(within(item(title)).getByRole("button", { name: `Delete ${title}` }));
       await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     }
 
     it("moves to the next goal's Edit button", async () => {
       await deleteGoal(goals, "Finish thesis");
-      expect(within(item("<b>Not HTML</b>")).getByRole("button", { name: "Edit" })).toHaveFocus();
+      expect(
+        within(item("<b>Not HTML</b>")).getByRole("button", { name: "Edit <b>Not HTML</b>" }),
+      ).toHaveFocus();
     });
 
     it("moves to the previous goal's Edit button when the last goal is deleted", async () => {
       await deleteGoal(goals, "<b>Not HTML</b>");
-      expect(within(item("Finish thesis")).getByRole("button", { name: "Edit" })).toHaveFocus();
+      expect(
+        within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }),
+      ).toHaveFocus();
     });
 
     it("moves to the New goal Title field when the list becomes empty", async () => {
@@ -179,7 +237,7 @@ describe("GoalList", () => {
 
     await userEvent
       .setup()
-      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete" }));
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Delete Finish thesis" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Could not delete the goal");
     expect(refresh).not.toHaveBeenCalled();
