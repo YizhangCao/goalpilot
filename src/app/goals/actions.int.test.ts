@@ -36,4 +36,17 @@ describe("planMyWeek server action", () => {
     expect(await db.suggestion.count({ where: { ownerId: BOB } })).toBeGreaterThan(0);
     expect(await db.suggestion.count({ where: { ownerId: ALICE } })).toBe(0);
   });
+
+  it("returns each goal with no free time as its title and target date", async () => {
+    await setCalendarSourceChoice(BOB, { source: "demo" });
+    // Due in 10 minutes: no 30-minute block can fit before it.
+    const targetDate = new Date(Date.now() + 10 * 60 * 1000);
+    await db.goal.create({ data: { ownerId: BOB, title: "Cover letter", targetDate } });
+
+    expect(await planMyWeek()).toEqual({
+      status: "planned",
+      saved: 0,
+      noFreeTime: [{ title: "Cover letter", targetDate: targetDate.toISOString().slice(0, 10) }],
+    });
+  });
 });

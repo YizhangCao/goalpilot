@@ -180,6 +180,24 @@ describe("planWeek: reads the chosen calendar source, runs the planner and saves
   });
 });
 
+describe("planWeek: goals with no free time are listed, and nothing is saved for them", () => {
+  it("lists a goal with no free time before its target date and saves no block for it", async () => {
+    const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+    // Due 09:20 local today: only 20 free minutes after 09:00, under the 30-minute minimum.
+    const urgent = await goal(ALICE, "Cover letter", "2026-12-14T17:20:00Z");
+
+    const result = await planWeek(ALICE, NOW);
+
+    expect(result).toMatchObject({
+      status: "planned",
+      noFreeTime: [{ goalId: urgent.id, title: "Cover letter", targetDate: urgent.targetDate }],
+    });
+    const saved = await savedFor(ALICE);
+    expect(saved.length).toBeGreaterThan(0);
+    expect(saved.every((s) => s.goalId === thesis.id)).toBe(true);
+  });
+});
+
 describe("planWeek: each saved block becomes a pending suggestion plus a suggestion audit row in the same transaction", () => {
   async function twoBlocks() {
     const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
