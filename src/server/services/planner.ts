@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
 import { deterministicPlanner, type PlannedBlock, type Planner } from "@/lib/planner/planner";
-import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
+import { plannedBlockSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
 import { DEMO_TIME_ZONE } from "@/server/calendar/demo";
 import { readCalendarBusy } from "@/server/calendar/sources";
 import { db } from "@/server/db";
@@ -95,7 +95,7 @@ export async function planWeek(
   for (const block of blocks) {
     const start = toIso(block.start);
     const end = toIso(block.end);
-    const parsed = agentSuggestionSchema.safeParse({ ...block, start, end });
+    const parsed = plannedBlockSchema.safeParse({ ...block, start, end });
     if (!parsed.success) {
       drop("invalid_block");
       continue;
