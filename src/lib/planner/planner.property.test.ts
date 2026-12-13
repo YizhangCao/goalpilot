@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
 import { GOAL_STATUSES } from "@/lib/schemas/goal";
-import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
+import { plannedBlockSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
 import { planBlocks, type PlannedBlock, type PlannerGoal, type PlannerInput } from "./planner";
 
 const MINUTE = 60_000;
@@ -302,7 +302,7 @@ describe("output passes the existing guards", () => {
     fc.assert(
       fc.property(plannerInputArb, (input) => {
         for (const block of planBlocks(input).blocks) {
-          expect(agentSuggestionSchema.safeParse(asSuggestionInput(block)).success).toBe(true);
+          expect(plannedBlockSchema.safeParse(asSuggestionInput(block)).success).toBe(true);
         }
       }),
       { numRuns: NUM_RUNS },
@@ -313,7 +313,7 @@ describe("output passes the existing guards", () => {
     fc.assert(
       fc.property(plannerInputArb, (input) => {
         for (const block of planBlocks(input).blocks) {
-          const parsed = agentSuggestionSchema.parse(asSuggestionInput(block));
+          const parsed = plannedBlockSchema.parse(asSuggestionInput(block));
           expect(checkSuggestionAgainstGoals(parsed, input.goals)).toEqual({
             success: true,
             data: parsed,

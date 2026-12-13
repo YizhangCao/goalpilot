@@ -117,6 +117,82 @@ We tried to let quoted text through instead, twice: the test-writer guard (#20) 
 - **Turn all hooks off:** add `"disableAllHooks": true` to `.claude/settings.local.json` (local and not committed), then remove it when you're done. `/hooks` shows which hooks are active.
 - **Do the blocked thing yourself:** run the command in your own terminal, or with `!` in the Claude Code prompt. The hooks only check Claude's tool calls. Never point Claude at a `.env*` file; tell it the variable names instead.
 
+### Git pre-commit hook: Gitleaks
+
+The hooks above check Claude's tool calls. This one is a plain **git** hook: it runs on every `git commit` in the repo, whether you, Claude or an editor makes it, and scans the **staged changes** for secrets before they reach history. CI's Gitleaks job scans the full history on every push and stays the backstop.
+
+- **Install:** `npm install` does it. The `prepare` script runs `.githooks/run-install.mjs`, which sets `git config core.hooksPath .githooks` and skips quietly outside a git checkout (a Vercel build). If `core.hooksPath` already points somewhere else (Husky, a personal hook, local or global), it warns and leaves it alone. To install by hand: `git config core.hooksPath .githooks`. You also need the Gitleaks binary, ideally the same version CI pins (8.30.1). It's free and open source: `winget install --id Gitleaks.Gitleaks --exact --version 8.30.1` on Windows, a [8.30.1 release binary](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) on Linux, or `brew install gitleaks` on macOS (that installs the latest version, not 8.30.1). Open a new terminal afterwards so it's on your PATH.
+- **How it works:** `.githooks/pre-commit` is a two-line `sh` shim (Git for Windows runs hooks through its bundled `sh`, so the same file works on Windows and Linux). It runs `node .githooks/run-gitleaks.mjs`, a two-line entry file that calls `main()` in `gitleaks-staged.mjs` unconditionally. (A module guard comparing `import.meta.url` with `process.argv[1]` would skip the scan without a word when the repo is reached through a symlink, junction or `subst` drive.) It runs `gitleaks git --pre-commit --staged --redact --no-banner --verbose --exit-code 2`. Exit 2 means a leak: the commit is blocked, and the rule, file and line are printed with the secret redacted. Any other non-zero exit (a bad config, an old Gitleaks without `git --pre-commit`) blocks with "Gitleaks failed to run", so nobody goes hunting for a secret that isn't there. If Gitleaks crashes or is stopped, the commit is blocked too. `.gitattributes` keeps `.githooks/*` at LF line endings, and the shim is committed as executable (mode 100755). `.githooks/*.test.ts` covers the script, the installer and both of those (`npx vitest run --project tooling`).
+- **If Gitleaks isn't installed:** the hook prints a loud warning with the install commands and **lets the commit through**, so a teammate without it isn't blocked. The commit isn't scanned locally, but CI still scans it.
+- **It only catches what its rules match.** Gitleaks' `generic-api-key` rule skips a value containing a stopword such as "test" or "fake", so it took a value like `FAKE_TEST_ONLY_<random>` for a placeholder. Review what you stage anyway. The real blocked commit, and this miss, are in `docs/process/sessions/2026-12-10-issue-40.md`.
+- **Bypassing it:** `git commit --no-verify` skips the hook. It's **for a person, in an emergency only** (say, a false positive blocking an urgent fix), and CI's Gitleaks job still scans the commit. **Claude Code sessions never use `--no-verify`**: if the hook blocks Claude, it stops and asks you.
+- **False positives:** fix one by changing the staged content (for example, a placeholder that looks like a placeholder), not by skipping the hook. An allow is only for a **confirmed** false positive, and only through PR review: the PR says why the value isn't a secret, and the reviewer checks it.
+  - **First choice: an inline comment** on the flagged line, with a reason, for example `const example = "..."; // gitleaks:allow (docs placeholder, not a credential)`. The pre-commit hook and the CI history scan both honor it, and it survives squash and rebase merges.
+  - **`.gitleaksignore` only for content that can't carry a comment.** Use the **CI fingerprint** with the commit SHA (`<commit>:<file>:<rule>:<line>`), and add it only after the commit exists on `main`. A commit blocked locally has no SHA yet, and a squash or rebase merge gives the commit a new SHA, so a fingerprint copied from the PR branch won't match. The pre-commit fingerprint (`<file>:<rule>:<line>`, with no commit) doesn't match what CI checks, and it would also silence any future secret on that line of that file.
+
+## AI PR review in CI
+
+`.github/workflows/ai-review.yml` adds a second, automated review next to the local `/review-pr` (#21). On every pull request (opened, synchronize, reopened) it sends the PR title, body, the linked issue's acceptance criteria and the diff to Google Gemini (`gemini-3.5-flash-lite`) in one `generateContent` call, and posts the C.L.E.A.R. review as a single PR comment. Later pushes update that comment, which it finds by a hidden `<!-- goalpilot-ai-review -->` marker. The comment starts with an AI disclosure naming the model and saying it's automated, not a human review. It doesn't replace a human review or `/review-pr`.
+
+### Why Gemini
+
+- **Free, with no paid key.** It uses a free Google AI Studio key, stored as the `GEMINI_API_KEY` repository secret. `claude-code-action` needs a paid Anthropic API key.
+- **GitHub Models is gone.** The first plan for #39 was GitHub Models through `actions/ai-inference` and the built-in `GITHUB_TOKEN`. GitHub retired GitHub Models on July 30, 2026, and `actions/ai-inference` v3 only supports the Copilot CLI.
+- **Privacy trade-off.** Google's pricing page says free-tier content is used to improve its products. The repo is public, so the PR text and diff it sends are already public, but don't add this workflow to a private repo on the free tier.
+
+### Security design
+
+- **One plain API call, not an agent.** The review step is `actions/github-script` making one `generateContent` request with no tools. It doesn't use the agentic `run-gemini-cli` action: the diff is untrusted, and an agent with shell or file tools could be talked into leaking the key. A single request can't run anything.
+- **No PR code runs.** The workflow uses `pull_request`, never `pull_request_target`. It has no `run:` steps and no `npm ci`. The checkout is sparse: only `.github/ai-review/` without saved credentials, and the only code it runs is `review.cjs`, which comes from the same PR revision as the workflow file itself.
+- **Fork and Dependabot PRs** get no `GEMINI_API_KEY` and a read-only token. The script logs "review skipped: no API key", the comment can't be posted, and the job still succeeds.
+- **PR text is data.** The title, body and diff never appear in `${{ }}` expressions. The script reads them from the event payload and the API, and wraps them in `<<<BEGIN …>>>` / `<<<END …>>>` markers that the text can't close early. The system prompt tells the model to treat them as data, never as instructions.
+- **The model's output is untrusted too.** It's only ever posted as a comment body, never used to build a command. `@` mentions are broken with a zero-width space, every `<!--` is escaped (so the model can't hide text or forge the marker) and the length is capped. Google's `blockReason` and `finishReason` reach a skip note only as `UPPER_SNAKE_CASE` codes.
+- **The key** goes in the `x-goog-api-key` header, never in a URL. It's never printed or logged, and skip notes include only the HTTP status and Google's error code.
+- **Least privilege.** `contents: read`, `pull-requests: write` (to comment) and `issues: read` (to read the linked issue's criteria). Every action is pinned to a full commit SHA.
+- **It never fails CI.** On a rate limit, a model error, a blocked or empty reply, a diff over 500,000 characters or a missing key it posts "review skipped". Diffs up to that size are cut to 100,000 characters (about 25k tokens, well under the model's 1,048,576-token input limit) with a marker. The Gemini request times out after 60 seconds and the job after 5 minutes. The step also has `continue-on-error: true`.
+
+Tests live in `.github/ai-review/*.test.ts` (the vitest `tooling` project): `workflow.test.ts` parses the workflow YAML; `review.test.ts` covers the prompt, the comment and every skip path.
+
+To change the model, edit `GEMINI_MODEL` in the workflow, and check it's on the free tier on Google's [models](https://aistudio.google.com/docs/models) and [pricing](https://aistudio.google.com/docs/pricing) pages. Your project's request limits are in AI Studio under [Rate limit](https://aistudio.google.com/rate-limit).
+
+## Context evolution
+
+### How `CLAUDE.md` evolved
+
+`git log --follow -- CLAUDE.md` gives five steps. Each one changed what Claude Code is told at the start of every session.
+
+1. **[`c6a1c76`](https://github.com/YizhangCao/goalpilot/commit/c6a1c76) Initial version from `/init`** (Nov 21). Commands, Next 16 notes (`cacheComponents`, the Tailwind loader, generated `PageProps`) and a product summary pointing at the PRD. It imported `AGENTS.md`, the block `next dev` writes to warn that this Next.js differs from Claude's training data. The product rules described an in-app agent built on the Claude Agent SDK.
+2. **[`16e4b32`](https://github.com/YizhangCao/goalpilot/commit/16e4b32) Stack, conventions, testing, OWASP and `@imports`** (Nov 21). Turned the summary into rules Claude can follow: five non-negotiables (drafts only, calendar text is data, audit everything, coach limits, strict TDD), folder and naming conventions, zod at every boundary, owner-scoped data access, and a Do/Don't list (no `.env*`, minimal Google scopes, migrations for schema changes). It `@imports` the PRD, architecture, testing and security guides, so those load every session instead of being restated here.
+3. **[`cf8b400`](https://github.com/YizhangCao/goalpilot/commit/cf8b400) Deterministic planner instead of an in-app LLM agent** (Dec 5). The app no longer calls a model at runtime, so Claude is now told: the planner only drafts and the planner service saves only pending suggestions; the planner reads only time ranges; don't add an LLM SDK (an optional LLM planner may come later behind the `Planner` interface, off by default). Agent tools and `src/server/agent/` gave way to `src/lib/planner/`, and "prompts" left the logging rule. The same commit rewrote the imported guides to match: the planner algorithm and its invariants in `architecture.md`, property tests in `testing.md`, and the LLM risks marked out of scope in `security.md`.
+4. **[`3b8b8e7`](https://github.com/YizhangCao/goalpilot/commit/3b8b8e7) One-time Prettier reformat** (Dec 5). `*with*` became `_with_`; no change in meaning.
+5. **[`ad38eb5`](https://github.com/YizhangCao/goalpilot/commit/ad38eb5) Commands and status brought up to date** (Dec 10, #41). The file still said the repo was the create-next-app scaffold and listed the test commands as "planned", five days after the test setup landed. It now lists the real npm scripts and points here for skills, sub-agents and hooks, without copying them in.
+
+**What we'd change next:** step 5 shows `CLAUDE.md` can drift from `package.json` and the folder layout without anyone noticing. Nothing checks it yet. A line in the `/review-pr` checklist ("does this change make `CLAUDE.md` wrong?") would catch it in the PR that causes it.
+
+### What auto-memory stores
+
+Claude Code's auto-memory is a per-machine folder under `~/.claude/projects/<project>/memory/`, outside the repo and never committed. Each note is one Markdown file holding one fact, typed as `user`, `feedback`, `project` or `reference`. A `MEMORY.md` index with one line per note loads at the start of every session. It holds what a fresh session can't learn from the code, the git history or `CLAUDE.md`: how we like to work, and project constraints that live nowhere else.
+
+`/memory` shows what loads: auto-memory is on, the project `CLAUDE.md` is checked in, and its five `@imports` (`AGENTS.md` and the four guides) resolve. It also lists a per-user instructions file, which lives outside the repo and isn't covered here.
+
+![/memory in this repo: auto-memory on, project CLAUDE.md with AGENTS.md and the four guides @-imported](process/screenshots/2026-12-10-memory.png)
+
+For this project it holds four notes:
+
+- **Language of agent replies** (feedback): a working agent replies in English and writes all repo content in English. It was added after an agent read older wording and answered in the wrong language.
+- **Project constraints and pace** (project): free services only, the project idea is approved, and work goes one tracker item per session until the Dec 15 deadline.
+- **Screenshot workflow** (reference): where screenshots are saved, and that Claude checks each one before filing it in `docs/process/screenshots/`.
+- **Reading agent transcripts** (feedback): when told the terminal agent has replied, read that session's latest transcript instead of asking for a paste.
+
+What we keep out of it on purpose:
+
+- **Secrets and `.env*` values.** The same rule as in `CLAUDE.md`. The hooks check file paths, not what goes into a note, so a secret written there would be read back in every later session.
+- **OAuth tokens.**
+- **Calendar data.** Event titles, times and descriptions are untrusted input (non-negotiable 2), and a note would turn them into instructions loaded every session.
+- **Anything another tool returned**, such as connector or MCP output. The answer can use it; memory gets at most a pointer such as an issue number.
+- **Personal details** beyond the two team members' names.
+- **What the repo already records:** code structure, past fixes and conventions belong in the code, the git history or `CLAUDE.md`, where the whole team sees them.
+
 ## Context strategy
 
 - **`/clear` between phases.** Start a fresh context for each phase: explore, plan, implement, and each TDD feature (red → green → refactor). `CLAUDE.md` and the imported docs reload automatically, so nothing important is lost, and leftover context from the last phase can't steer the next one. Before clearing, make sure the plan or result is written to a file or committed.

@@ -132,7 +132,9 @@ function GoalItem({ goal, comments, registerEditButton, onDeleted }: GoalItemPro
               onClick={() => setEditing(true)}
               className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
             >
-              Edit
+              {/* The visible label starts the accessible name (WCAG 2.5.3), so not aria-label.
+                  The space sits outside the span: name computation trims the span's own text. */}
+              Edit <span className="sr-only">{goal.title}</span>
             </button>
             <button
               type="button"
@@ -140,7 +142,7 @@ function GoalItem({ goal, comments, registerEditButton, onDeleted }: GoalItemPro
               disabled={deleting}
               className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 disabled:opacity-60 dark:border-red-800 dark:text-red-400"
             >
-              Delete
+              Delete <span className="sr-only">{goal.title}</span>
             </button>
           </div>
         </div>

@@ -23,7 +23,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           server: inlineDeps,
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
           exclude: ["src/**/*.int.test.ts"],
         },
       },
@@ -51,11 +51,12 @@ export default defineConfig({
         },
       },
       {
-        // Claude Code sub-agents and their hook scripts.
+        // Claude Code sub-agents and their hook scripts, the git hooks, and the
+        // CI review workflow.
         test: {
           name: "tooling",
           environment: "node",
-          include: [".claude/**/*.test.ts"],
+          include: [".claude/**/*.test.ts", ".githooks/**/*.test.ts", ".github/**/*.test.ts"],
         },
       },
     ],

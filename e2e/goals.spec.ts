@@ -48,8 +48,11 @@ test("create, list, edit and delete goals", async ({ page }) => {
   const updated = goals.filter({ hasText: "Sooner goal (v2)" });
   await expect(updated).toContainText("50%");
   await expect(updated).toContainText("In progress");
-  // After a successful Save, focus moves to that goal's Edit button (#11).
-  await expect(updated.getByRole("button", { name: "Edit" })).toBeFocused();
+  // After a successful Save, focus moves to that goal's Edit button (#11), whose
+  // name follows the new title (#13).
+  await expect(
+    updated.getByRole("button", { name: "Edit Sooner goal (v2)", exact: true }),
+  ).toBeFocused();
 
   // Moving the date past the other goal re-sorts the list.
   await updated.getByRole("button", { name: "Edit" }).click();

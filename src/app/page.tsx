@@ -13,6 +13,12 @@ export default function Home() {
       >
         Go to your goals
       </Link>
+      <Link href="/queue" className="w-fit text-sm underline">
+        Approval queue
+      </Link>
+      <Link href="/settings" className="w-fit text-sm underline">
+        Calendar settings
+      </Link>
     </main>
   );
 }
