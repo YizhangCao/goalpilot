@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { CoacheeGoalList } from "@/components/coachee-goal-list";
 import { getCurrentOwnerId } from "@/server/auth";
@@ -9,6 +10,9 @@ import { listCoacheeGoals } from "@/server/services/coaching";
 export const metadata: Metadata = { title: "Coaching · GoalPilot" };
 
 async function Goals({ params }: Pick<PageProps<"/coach/[userId]">, "params">) {
+  // Per coach and per request: never prerender past this point (awaiting
+  // params alone doesn't opt into request time).
+  await connection();
   const { userId } = await params;
   // Null unless this coach has an active link to the user: a user who never
   // invited them looks the same as one who doesn't exist.
