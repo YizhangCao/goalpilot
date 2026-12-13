@@ -119,7 +119,8 @@ export async function planWeek(
   await db.$transaction(
     async (tx) => {
       for (const block of accepted) {
-        const suggestion = await tx.suggestion.create({ data: { ownerId: owner, ...block } });
+        // ownerId last, so no field of the block can ever override it.
+        const suggestion = await tx.suggestion.create({ data: { ...block, ownerId: owner } });
         await append(tx, owner, {
           type: "suggestion",
           summary: {
