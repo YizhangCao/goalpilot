@@ -4,10 +4,10 @@ import { z } from "zod";
 const dateTime = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 
 /**
- * A time-block suggestion as produced by the agent. Model output is untrusted:
- * it is parsed into exactly these fields before anything is saved.
+ * A time block as produced by the planner. Planner output is untrusted: it is
+ * parsed into exactly these fields before anything is saved.
  */
-export const agentSuggestionSchema = z
+export const plannedBlockSchema = z
   .object({
     goalId: z.cuid(),
     start: dateTime,
@@ -19,8 +19,8 @@ export const agentSuggestionSchema = z
     path: ["end"],
   });
 
-export type AgentSuggestionInput = z.input<typeof agentSuggestionSchema>;
-export type AgentSuggestion = z.output<typeof agentSuggestionSchema>;
+export type PlannedBlockInput = z.input<typeof plannedBlockSchema>;
+export type ParsedPlannedBlock = z.output<typeof plannedBlockSchema>;
 
 /** The parts of the session user's goals needed to check a suggestion. */
 export interface OwnGoal {
@@ -31,14 +31,14 @@ export interface OwnGoal {
 export type SuggestionCheckError = "unknown_goal" | "after_target_date";
 
 export type SuggestionCheckResult =
-  { success: true; data: AgentSuggestion } | { success: false; error: SuggestionCheckError };
+  { success: true; data: ParsedPlannedBlock } | { success: false; error: SuggestionCheckError };
 
 /**
  * Re-checks a parsed suggestion against the session user's own goals.
- * The model's goalId is never trusted on its own.
+ * The planner's goalId is never trusted on its own.
  */
 export function checkSuggestionAgainstGoals(
-  suggestion: AgentSuggestion,
+  suggestion: ParsedPlannedBlock,
   goals: readonly OwnGoal[],
 ): SuggestionCheckResult {
   const goal = goals.find((candidate) => candidate.id === suggestion.goalId);
