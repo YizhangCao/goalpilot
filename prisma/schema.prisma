@@ -105,6 +105,7 @@ model AuditEvent {
 // Keep in step with CALENDAR_SOURCE_IDS in src/server/calendar/source.ts.
 enum CalendarSourceKind {
   demo
+  ics
 }
 
 // The owner's chosen calendar source. No row means "Not connected".
@@ -113,4 +114,26 @@ model CalendarSetting {
   ownerId   String             @id
   source    CalendarSourceKind
   updatedAt DateTime           @updatedAt
+}
+
+// The owner's latest .ics import (#28): when it ran and the range it covers.
+// A new import replaces it. No event text is stored anywhere.
+model IcsImport {
+  // Plain string for now; a relation to User.id (onDelete: Cascade) is tracked in #55.
+  ownerId    String            @id
+  importedAt DateTime
+  rangeStart DateTime
+  rangeEnd   DateTime
+  intervals  IcsBusyInterval[]
+}
+
+// One busy time from the owner's import: start and end only.
+model IcsBusyInterval {
+  id      String    @id @default(cuid())
+  ownerId String
+  import  IcsImport @relation(fields: [ownerId], references: [ownerId], onDelete: Cascade)
+  start   DateTime
+  end     DateTime
+
+  @@index([ownerId, start])
 }

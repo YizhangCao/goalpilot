@@ -4,8 +4,21 @@ import type { TimeRange } from "@/lib/approval/queue";
 import { instantPairSchema, timeRangeSchema } from "@/lib/schemas/time-range";
 
 /** Every calendar source the app knows. Add an ID here and in `sources.ts` for a new source. */
-export const CALENDAR_SOURCE_IDS = ["demo"] as const;
+export const CALENDAR_SOURCE_IDS = ["demo", "ics"] as const;
 export type CalendarSourceId = (typeof CALENDAR_SOURCE_IDS)[number];
+
+/**
+ * The source has no current busy times for the requested range: nothing was
+ * imported, or the import doesn't cover the range (ICS, #28; an expired token
+ * for Google, #33). Callers ask the user to reconnect and plan nothing, rather
+ * than read the missing part as free (US-2).
+ */
+export class CalendarReconnectError extends Error {
+  constructor() {
+    super("The calendar needs to be reconnected");
+    this.name = "CalendarReconnectError";
+  }
+}
 
 /**
  * Where busy times come from. A source returns only time ranges, never event
