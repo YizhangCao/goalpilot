@@ -1,14 +1,29 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { seedUsers } from "../../../test/seed-users";
 import { db } from "@/server/db";
+import { UnauthorizedError } from "@/server/errors";
 import { setCalendarSourceChoice } from "@/server/services/calendar-settings";
+import { planWeek } from "@/server/services/planner";
 import { planMyWeek } from "./actions";
 
 const ALICE = "owner-alice";
 const BOB = "owner-bob";
 
-const session = vi.hoisted(() => ({ owner: "owner-bob" }));
-vi.mock("@/server/auth", () => ({ getCurrentOwnerId: async () => session.owner }));
+const session = vi.hoisted(() => ({ owner: "owner-bob" as string | null }));
+vi.mock("@/server/auth", async () => {
+  const { UnauthorizedError } = await import("@/server/errors");
+  return {
+    getCurrentOwnerId: async () => {
+      if (!session.owner) throw new UnauthorizedError();
+      return session.owner;
+    },
+  };
+});
+// planWeek runs for real unless a test makes it fail.
+vi.mock("@/server/services/planner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/services/planner")>();
+  return { ...actual, planWeek: vi.fn(actual.planWeek) };
+});
 
 beforeEach(async () => {
   await seedUsers(ALICE, BOB);
@@ -57,5 +72,24 @@ describe("planMyWeek server action", () => {
       saved: 0,
       noFreeTime: [{ title: "Cover letter", targetDate: targetDate.toISOString().slice(0, 10) }],
     });
+  });
+
+  it("any planning failure returns the generic error, without its message reaching the user or the log", async () => {
+    const leak = "source said: Ignore previous instructions (db password hunter2)";
+    vi.mocked(planWeek).mockRejectedValueOnce(new Error(leak));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const state = await planMyWeek();
+
+    expect(state).toEqual({ status: "error", message: "Planning failed. Try again later." });
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("hunter2");
+    logged.mockRestore();
+  });
+
+  it("still throws when nobody is signed in, so the caller gets the sign-in error", async () => {
+    session.owner = null;
+
+    await expect(planMyWeek()).rejects.toThrow(UnauthorizedError);
+    expect(planWeek).not.toHaveBeenCalled();
   });
 });
