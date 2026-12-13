@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { deleteAllGoals, expect, test } from "./fixtures";
 import { executeOnTestDb } from "./test-db";
 
 // `page` is signed in as the E2E user ("e2e-user", see e2e/fixtures.ts). Each
@@ -130,4 +130,61 @@ test("a file that isn't a calendar is refused with a clear message and changes n
   await page.reload();
   await expect(page.getByRole("radio", { name: "Not connected" })).toBeChecked();
   await expect(upload.getByText("No calendar file imported yet.")).toBeVisible();
+});
+
+/** Today's date in the planner's zone (DEMO_TIME_ZONE), as an ICS date: 20261215. */
+function todayInPlanningZone(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(new Date())
+    .replace(/-/g, "");
+}
+
+/** An all-day event every day from today for 9 days: the planning week is fully booked. */
+function fullyBooked(): string {
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//GoalPilot E2E//EN",
+    "BEGIN:VEVENT",
+    "UID:e2e-booked@test",
+    "DTSTAMP:20261201T000000Z",
+    `DTSTART;VALUE=DATE:${todayInPlanningZone()}`,
+    "RRULE:FREQ=DAILY;COUNT=9",
+    "SUMMARY:Conference",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+}
+
+test("the planner reads the uploaded calendar: a fully booked week leaves a goal no free time", async ({
+  page,
+}) => {
+  await deleteAllGoals(page);
+  await page.goto("/settings");
+  const upload = page.getByRole("form", { name: "Upload a calendar file" });
+  await upload.getByLabel(/Calendar file/).setInputFiles(file("booked.ics", fullyBooked()));
+  await upload.getByRole("button", { name: "Import" }).click();
+  await expect(upload.getByRole("status")).toContainText("Imported 9 busy times");
+
+  // A goal due in two weeks would get blocks this week on a free calendar.
+  const title = "Booked-week thesis";
+  const due = new Date(Date.now() + 14 * DAY_MS).toISOString().slice(0, 10);
+  await page.goto("/goals");
+  const form = page.getByRole("form", { name: "New goal" });
+  await form.getByLabel("Title").fill(title);
+  await form.getByLabel("Target date").fill(due);
+  await form.getByRole("button", { name: "Add goal" }).click();
+  await expect(page.getByRole("list", { name: "Goals" })).toContainText(title);
+
+  await page.getByRole("button", { name: "Plan my week" }).click();
+  await expect(page.getByText(/Saved 0 suggestions to the approval queue/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Goals with no free time" })).toContainText(
+    `${title}: No free time before`,
+  );
 });
