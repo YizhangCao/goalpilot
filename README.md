@@ -62,7 +62,7 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design and its d
 You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.tech)).
 
 1. Install dependencies: `npm ci`. The `postinstall` step runs `prisma generate`.
-2. Create `.env.local` with the variables below. [`.env.example`](.env.example) lists the names; real values live only in local, gitignored files. Never commit them.
+2. Create `.env.local` with the variables listed in the env var table below. Real values live only in local, gitignored files. Never commit them.
 3. Apply the migrations: `npm run db:migrate`.
 4. Start the dev server: `npm run dev`, then open http://localhost:3000.
 
@@ -118,6 +118,18 @@ We follow strict TDD: the failing test is committed alone, then the code that ma
 ## Deploy
 
 _Added with #26 (PR #61), including the production URL._
+
+## Free services only
+
+The project uses no paid tokens or API keys, and the app never calls a language model at runtime (see the constraints in [Sprint 2](docs/process/sprint-2.md#constraints)). Where a paid tool is the usual choice, we use a free one:
+
+| Need                 | Free substitute                                                                    | Instead of                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| AI PR review in CI   | Google Gemini on a free AI Studio key (#39, PR #52)                                | `claude-code-action`, which needs a paid key; GitHub Models was retired in 2026 |
+| AI PR review locally | The `/review-pr` skill in Claude Code (#21), posting a C.L.E.A.R. review with `gh` | A paid review service                                                           |
+| Code scanning        | CodeQL in GitHub Actions, with only the built-in `GITHUB_TOKEN`                    | A paid SAST tool                                                                |
+| Secret scanning      | Gitleaks over the full git history in CI                                           | A paid secret scanner                                                           |
+| Planning             | The deterministic planner in `src/lib/planner`                                     | An LLM call at runtime                                                          |
 
 ## Docs
 
