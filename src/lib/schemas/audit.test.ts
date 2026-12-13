@@ -53,6 +53,11 @@ describe("auditEntrySchema", () => {
     expect(auditEntrySchema.parse(entry)).toEqual(entry);
   });
 
+  it("a read summary accepts the uploaded calendar source, ics (#28)", () => {
+    const entry = { type: "read", summary: { source: "ics", range: RANGE } };
+    expect(auditEntrySchema.parse(entry)).toEqual(entry);
+  });
+
   it("a read summary rejects an unknown source", () => {
     const entry = { type: "read", summary: { source: "not-a-source", range: RANGE } };
     expect(auditEntrySchema.safeParse(entry).success).toBe(false);
