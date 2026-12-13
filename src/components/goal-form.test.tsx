@@ -140,7 +140,7 @@ describe("GoalForm (edit)", () => {
 
     expect(await screen.findByText("Title is required")).toBeInTheDocument();
     expect(onDone).not.toHaveBeenCalled();
-    expect(screen.getByRole("form", { name: "Edit goal" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Edit goal: Apply to jobs" })).toBeInTheDocument();
     expect(document.body).not.toHaveFocus();
   });
 
