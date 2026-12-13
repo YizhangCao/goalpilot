@@ -1,0 +1,106 @@
+import "server-only";
+import { z } from "zod";
+import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
+import { deterministicPlanner, type PlannedBlock, type Planner } from "@/lib/planner/planner";
+import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
+import { DEMO_TIME_ZONE } from "@/server/calendar/demo";
+import { readCalendarBusy } from "@/server/calendar/sources";
+import { db } from "@/server/db";
+import { getCalendarSourceChoice } from "@/server/services/calendar-settings";
+import { listGoals } from "@/server/services/goals";
+
+/** How far ahead "Plan my week" plans. */
+export const PLANNING_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Until users have a time zone setting, plan in the demo calendar's zone. */
+const PLANNING_TIME_ZONE = DEMO_TIME_ZONE;
+
+const ownerIdSchema = z.string().min(1);
+
+export type PlanWeekResult = { status: "planned"; saved: number } | { status: "error" };
+
+type DropReason = "invalid_block" | "unknown_goal" | "after_target_date" | "overlaps";
+
+function toIso(date: Date): string | null {
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/**
+ * Plans the owner's next 7 days: reads busy times from their chosen calendar
+ * source (the read is audited), runs the planner, re-checks every block and
+ * saves the ones that pass as pending suggestions. The planner only drafts:
+ * its output is untrusted until it passes these checks.
+ */
+export async function planWeek(
+  ownerId: string,
+  now: Date,
+  planner: Planner = deterministicPlanner,
+): Promise<PlanWeekResult> {
+  const owner = ownerIdSchema.parse(ownerId);
+  const source = await getCalendarSourceChoice(owner);
+  if (!source) return { status: "error" };
+
+  const window: TimeRange = { start: now, end: new Date(now.getTime() + PLANNING_DAYS * DAY_MS) };
+  const goals = await listGoals(owner);
+  const busy = await readCalendarBusy(source, owner, window, now);
+  const pending: TimeRange[] = await db.suggestion.findMany({
+    where: {
+      ownerId: owner,
+      status: "pending",
+      end: { gt: window.start },
+      start: { lt: window.end },
+    },
+    select: { start: true, end: true },
+  });
+
+  let blocks: PlannedBlock[];
+  try {
+    ({ blocks } = await planner.plan({
+      now,
+      window,
+      timeZone: PLANNING_TIME_ZONE,
+      busy,
+      pending,
+      goals: goals.map((goal) => ({
+        id: goal.id,
+        targetDate: goal.targetDate,
+        progress: goal.progress,
+        status: goal.status,
+      })),
+    }));
+  } catch (error) {
+    if (error instanceof RangeError) return { status: "error" };
+    throw error;
+  }
+
+  const taken: TimeRange[] = [...busy, ...pending];
+  const accepted: PlannedBlock[] = [];
+  const drop = (reason: DropReason) => console.warn("planner: dropped a block", { reason });
+
+  for (const block of blocks) {
+    const start = toIso(block.start);
+    const end = toIso(block.end);
+    const parsed = agentSuggestionSchema.safeParse({ ...block, start, end });
+    if (!parsed.success) {
+      drop("invalid_block");
+      continue;
+    }
+    const checked = checkSuggestionAgainstGoals(parsed.data, goals);
+    if (!checked.success) {
+      drop(checked.error);
+      continue;
+    }
+    if (overlapsBusy(checked.data, taken)) {
+      drop("overlaps");
+      continue;
+    }
+    taken.push(checked.data);
+    accepted.push(checked.data);
+  }
+
+  await db.suggestion.createMany({
+    data: accepted.map((block) => ({ ownerId: owner, ...block })),
+  });
+  return { status: "planned", saved: accepted.length };
+}
