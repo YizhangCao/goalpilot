@@ -129,6 +129,21 @@ describe("GoalForm (edit)", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
+  it("stays open and keeps focus off <body> after a failed Save", async () => {
+    mockFetch(400, { error: "Invalid goal", fields: { title: ["Title is required"] } });
+    const onDone = vi.fn();
+    const user = userEvent.setup();
+    render(<GoalForm mode="edit" goal={goal} onDone={onDone} />);
+
+    await user.clear(screen.getByLabelText("Title"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Title is required")).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByRole("form", { name: "Edit goal" })).toBeInTheDocument();
+    expect(document.body).not.toHaveFocus();
+  });
+
   it("Cancel calls onDone without saving", async () => {
     const fetchMock = mockFetch(200, goal);
     const onDone = vi.fn();
@@ -139,4 +154,27 @@ describe("GoalForm (edit)", () => {
     expect(onDone).toHaveBeenCalledOnce();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+describe("GoalForm progress errors", () => {
+  it.each([
+    ["New goal", "Add goal", () => render(<GoalForm mode="create" />)],
+    ["Edit goal", "Save", () => render(<GoalForm mode="edit" goal={goal} onDone={vi.fn()} />)],
+  ])(
+    "on the %s form, marks Progress invalid and describes it with the message",
+    async (_form, submit, renderForm) => {
+      const message = "Progress must be between 0 and 100";
+      mockFetch(400, { error: "Invalid input", fields: { progress: [message] } });
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.click(screen.getByRole("button", { name: submit }));
+
+      const error = await screen.findByText(message);
+      const input = screen.getByLabelText("Progress");
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(error.id).not.toBe("");
+      expect(input.getAttribute("aria-describedby")).toBe(error.id);
+    },
+  );
 });

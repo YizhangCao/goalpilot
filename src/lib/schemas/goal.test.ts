@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { goalCreateSchema, goalIdSchema, goalUpdateSchema } from "./goal";
 
 const valid = { title: "Finish thesis draft", targetDate: "2026-12-15" };
@@ -91,6 +92,65 @@ describe("goalUpdateSchema", () => {
   it("rejects an empty update, including one with only unknown keys", () => {
     expect(goalUpdateSchema.safeParse({}).success).toBe(false);
     expect(goalUpdateSchema.safeParse({ ownerId: "x" }).success).toBe(false);
+  });
+});
+
+describe("goal error messages", () => {
+  const schemas = [
+    ["goalCreateSchema", (input: object) => goalCreateSchema.safeParse({ ...valid, ...input })],
+    ["goalUpdateSchema", (input: object) => goalUpdateSchema.safeParse(input)],
+  ] as const;
+
+  function fieldErrors(result: ReturnType<(typeof schemas)[number][1]>) {
+    if (result.success) throw new Error("expected the input to be rejected");
+    return z.flattenError(result.error).fieldErrors as Record<string, string[] | undefined>;
+  }
+
+  describe.each(schemas)("%s", (_name, parse) => {
+    it.each([-1, 101, 150])("shows a plain message for progress outside 0–100 (%j)", (progress) => {
+      expect(fieldErrors(parse({ progress })).progress).toEqual([
+        "Progress must be between 0 and 100",
+      ]);
+    });
+
+    it.each([12.5, 0.1, 99.9])(
+      "shows a plain message for a non-whole progress (%j)",
+      (progress) => {
+        expect(fieldErrors(parse({ progress })).progress).toEqual([
+          "Progress must be a whole number",
+        ]);
+      },
+    );
+
+    it.each([
+      ["progress", 'the string "50"', "50", "Progress must be a number"],
+      ["progress", "null", null, "Progress must be a number"],
+      ["targetDate", "an empty string", "", "Target date is required"],
+      ["targetDate", "null", null, "Target date must be a valid date"],
+      ["targetDate", "the number 0", 0, "Target date must be a valid date"],
+      ["targetDate", "free text", "not a date", "Target date must be a valid date"],
+      ["targetDate", "month 13", "2026-13-40", "Target date must be a valid date"],
+      ["title", "only spaces", " ", "Title is required"],
+      ["title", "a number", 42, "Title is required"],
+      ["title", "201 characters", "x".repeat(201), "Title must be 200 characters or fewer"],
+      [
+        "description",
+        "2001 characters",
+        "x".repeat(2001),
+        "Description must be 2000 characters or fewer",
+      ],
+      ["description", "a number", 42, "Description must be text"],
+      ["status", "an unknown value", "archived", "Status must be not started, in progress or done"],
+    ])("uses a plain-language message for %s given %s", (field, _label, value, message) => {
+      expect(fieldErrors(parse({ [field]: value }))[field]).toEqual([message]);
+    });
+  });
+
+  it.each(["title", "targetDate"])("says a missing %s is required", (field) => {
+    const input: Record<string, unknown> = { ...valid };
+    delete input[field];
+    const expected = field === "title" ? "Title is required" : "Target date is required";
+    expect(fieldErrors(goalCreateSchema.safeParse(input))[field]).toEqual([expected]);
   });
 });
 

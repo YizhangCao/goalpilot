@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getCurrentOwnerId } from "@/server/auth";
 import { createGoal } from "@/server/services/goals";
+import { seedUsers } from "../../../../../test/seed-users";
 import { DELETE, PATCH } from "./route";
 
 vi.mock("@/server/auth", () => ({ getCurrentOwnerId: vi.fn() }));
@@ -25,7 +26,7 @@ function del(id: string) {
 let goalId: string;
 
 beforeEach(async () => {
-  await db.goal.deleteMany();
+  await seedUsers("alice", "bob");
   goalId = (await createGoal("alice", { title: "Apply to jobs", targetDate: "2026-12-20" })).id;
   asOwner("alice");
 });
@@ -46,6 +47,17 @@ describe("PATCH /api/goals/[id]", () => {
     expect((await PATCH(patch(goalId, { progress: 101 }), ctx(goalId))).status).toBe(400);
     expect((await PATCH(patch(goalId, {}), ctx(goalId))).status).toBe(400);
     expect((await PATCH(patch(goalId, "{oops"), ctx(goalId))).status).toBe(400);
+  });
+
+  it.each([
+    [150, "Progress must be between 0 and 100"],
+    [12.5, "Progress must be a whole number"],
+  ])("returns the plain progress message in fields.progress (%j)", async (progress, message) => {
+    const res = await PATCH(patch(goalId, { progress }), ctx(goalId));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).fields.progress).toEqual([message]);
+    expect((await db.goal.findUniqueOrThrow({ where: { id: goalId } })).progress).toBe(0);
   });
 
   it("returns 400 for a malformed id", async () => {
