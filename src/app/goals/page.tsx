@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { GoalForm } from "@/components/goal-form";
@@ -36,7 +37,12 @@ export default function GoalsPage() {
     <main className="mx-auto w-full max-w-2xl px-4 py-10">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Goals</h1>
-        <SignOutButton />
+        <div className="flex items-center gap-4">
+          <Link href="/coaching" className="text-sm underline">
+            Coaching
+          </Link>
+          <SignOutButton />
+        </div>
       </div>
 
       <section
