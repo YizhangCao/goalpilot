@@ -15,8 +15,8 @@ enum GoalStatus {
 
 model Goal {
   id          String     @id @default(cuid())
-  // Plain string until Auth.js lands; it will then reference User.id.
   ownerId     String
+  owner       User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   title       String
   description String?
   targetDate  DateTime
@@ -26,4 +26,58 @@ model Goal {
   updatedAt   DateTime   @updatedAt
 
   @@index([ownerId, targetDate])
+}
+
+// Auth.js Prisma adapter tables (#32). Google tokens on Account stay
+// server-side: never selected for the client, never logged.
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+  goals    Goal[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
 }
