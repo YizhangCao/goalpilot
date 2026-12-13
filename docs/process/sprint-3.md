@@ -1,0 +1,86 @@
+# Sprint 3: Dec 12 – Dec 15, 2026
+
+P3 is due **Dec 15, 11:59 pm**. Dec 15 is kept for buffer and the final deliverables.
+
+## Goal
+
+Land Sprint 2's finished work on `main` and complete the core V1 flow on the production deploy:
+
+- the nine open PRs are reviewed and merged;
+- planner suggestions are saved to the approval queue (#24);
+- the user approves or rejects them in the queue UI (#25);
+- every read, suggestion and decision appears in the audit log;
+- the README links the production URL (#26, #42).
+
+## Constraints
+
+- **No paid tokens or API keys.** This is unchanged from Sprint 2, and the app never calls a model at runtime.
+- **Merge order matters.** Nine PRs wait on partner review, and later work depends on them. Dependent branches are stacked on the unmerged branches, then `main` is merged in after each base merges. No force pushes and no rewritten history.
+- **Merges use merge commits**, after a `/review-pr` review by the partner.
+- **Staffing:** Yizhang works Dec 12–13. Yikang works Dec 14 on reviews and merges. Dec 15 is shared.
+
+## Committed issues
+
+Points are each issue's full points from its `points: N` label; for an issue carried over part-done, only the open criteria remain.
+
+### Yizhang (Dec 12–13)
+
+| #   | Issue                                                 | Points | What's left                                                              | Depends on                  |
+| --- | ----------------------------------------------------- | ------ | ------------------------------------------------------------------------ | --------------------------- |
+| #23 | Calendar source interface and demo calendar           | 3      | Criterion 4 (audit rows for calendar reads), stacked on #54's branch     | #54 (audit service)         |
+| #24 | Save planner suggestions to the approval queue        | 5      | All, stacked on #53 + #23                                                | #53, #23, #54               |
+| #25 | Approval queue UI: approve, reject and conflict check | 5      | All                                                                      | #24                         |
+| #26 | Production deploy on merge to main                    | 2      | Criterion 5: README production URL and evidence of a deploy from a merge | #60 merged, then #61 merged |
+| #42 | README rewrite with an architecture diagram           | 2      | Merge `main` in after #60 and #61, keep their sections, link the URL     | #60, #61, #26 criterion 5   |
+
+Not an issue: `.env.example` with variable names only, added by the user. Agents don't touch `.env*` files.
+
+**Yizhang total: 17 points carried from Sprint 2.**
+
+### Yikang (Dec 14)
+
+Partner reviews with `/review-pr`, in this order, each merged with a merge commit once its findings are fixed or answered:
+
+1. #53 deterministic planner (#15)
+2. #54 audit log (#22)
+3. #60 Google sign-in (#32)
+4. #61 production deploy (#26)
+5. #58 Gitleaks pre-commit hook (#40)
+6. #59 auto-memory and `CLAUDE.md` evolution (#41)
+7. #52 AI PR review with Gemini (#39)
+8. #62 README rewrite (#42)
+9. #57 worktrees write-up (#27)
+
+Then his own PR #51 (Dec 9 standup) is reviewed and merged. His code PR is #13, "Goal Edit/Delete buttons have identical accessible names" (1 point, no dependencies).
+
+**Yikang total: 1 point**, plus the nine reviews.
+
+### Dec 15 (both)
+
+Buffer for review fixes and merges, a rubric audit against the P3 requirements, the blog post and the video.
+
+### Stretch
+
+#43 Stryker on `src/lib` (2) and #12 accessibility (2).
+
+### Not in this sprint
+
+Scope cut: #28 ICS file import, #29 coach access and #30 coach comments move out of the sprint to `later`, joining #33 Google Calendar.
+
+## GitHub changes (approved Dec 12)
+
+The Sprint 2 milestone stays open.
+
+- Create a "Sprint 3" milestone (due Dec 15) and move #23, #24, #25, #26, #42 and #13 into it.
+- Remove #28, #29 and #30 from the Sprint 2 milestone and label them `later`.
+
+## Definition of Done
+
+Same as [Sprint 2's Definition of Done](sprint-2.md#definition-of-done).
+
+## Standups
+
+One short entry per working day: done since the last entry, next, blockers. Entries are added on the day; none are written in advance.
+
+| Date | Who | Done | Next | Blockers |
+| ---- | --- | ---- | ---- | -------- |
