@@ -9,12 +9,17 @@ const instant = z
   .pipe(z.date());
 
 /**
+ * `{ start, end }` as Dates with no order check, for a caller that handles
+ * empty or reversed ranges itself. Unknown keys are stripped. Use
+ * `timeRangeSchema` everywhere else.
+ */
+export const instantPairSchema = z.object({ start: instant, end: instant });
+
+/**
  * A time range with start < end. Unknown keys (an event's title or description,
  * for example) are stripped, so the output is only `{ start, end }`.
  */
-export const timeRangeSchema = z
-  .object({ start: instant, end: instant })
-  .refine((range) => range.start < range.end, {
-    message: "start must be before end",
-    path: ["end"],
-  }) satisfies z.ZodType<TimeRange, unknown>;
+export const timeRangeSchema = instantPairSchema.refine((range) => range.start < range.end, {
+  message: "start must be before end",
+  path: ["end"],
+}) satisfies z.ZodType<TimeRange, unknown>;

@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { TimeRange } from "@/lib/approval/queue";
-import { timeRangeSchema } from "@/lib/schemas/time-range";
+import { instantPairSchema, timeRangeSchema } from "@/lib/schemas/time-range";
 
 /** Every calendar source the app knows. Add an ID here and in `sources.ts` for a new source. */
 export const CALENDAR_SOURCE_IDS = ["demo"] as const;
@@ -44,9 +44,35 @@ export const MAX_BUSY_RANGES = 2000;
 const busySchema = z.array(timeRangeSchema).max(MAX_BUSY_RANGES);
 
 /**
+ * What a source may return: valid instants with start at or before end. An
+ * empty range is a real event (RFC 5545 3.6.1: DTSTART with a time and no DTEND
+ * ends when it starts), so it is dropped later, not rejected; a reversed range
+ * is malformed and rejects the read.
+ */
+const sourceBusySchema = z
+  .array(
+    instantPairSchema.refine((range) => range.start <= range.end, {
+      message: "start must not be after end",
+      path: ["end"],
+    }),
+  )
+  .max(MAX_BUSY_RANGES);
+
+/** Clips each range to the request and drops the ones left empty. */
+function clipToRequest(ranges: TimeRange[], requested: TimeRange): TimeRange[] {
+  return ranges
+    .map((range) => ({
+      start: new Date(Math.max(range.start.getTime(), requested.start.getTime())),
+      end: new Date(Math.min(range.end.getTime(), requested.end.getTime())),
+    }))
+    .filter((range) => range.start < range.end);
+}
+
+/**
  * Reads the owner's busy ranges from a source. The request is checked first,
- * then the read is recorded, then the source is called, and every returned
- * range is parsed with zod. If recording fails, the source is never called.
+ * then the read is recorded, then the source is called. Its result is parsed
+ * with zod, clipped to the request with empty ranges dropped, and parsed again
+ * as strict time ranges. If recording fails, the source is never called.
  */
 export async function readBusy(
   source: CalendarSource,
@@ -57,6 +83,6 @@ export async function readBusy(
   const ownerId = ownerSchema.parse(owner);
   const requested = requestedRangeSchema.parse(range);
   await recordRead(ownerId, { source: source.id, range: requested });
-  const raw: unknown = await source.getBusy(ownerId, requested);
-  return busySchema.parse(raw);
+  const raw = sourceBusySchema.parse(await source.getBusy(ownerId, requested));
+  return busySchema.parse(clipToRequest(raw, requested));
 }
