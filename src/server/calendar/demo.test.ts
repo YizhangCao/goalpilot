@@ -60,7 +60,7 @@ describe("demo source: built-in sample busy times placed relative to now", () =>
   });
 
   it("passes through readBusy unchanged", async () => {
-    expect(await readBusy(demo(), OWNER, WEEK)).toEqual(EXPECTED_WEEK);
+    expect(await readBusy(demo(), OWNER, WEEK, async () => {})).toEqual(EXPECTED_WEEK);
   });
 
   it("shifts the week when now is one day later", async () => {

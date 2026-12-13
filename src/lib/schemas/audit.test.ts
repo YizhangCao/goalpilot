@@ -48,6 +48,16 @@ describe("auditEntrySchema", () => {
     }
   });
 
+  it("a read summary accepts the demo source", () => {
+    const entry = { type: "read", summary: { source: "demo", range: RANGE } };
+    expect(auditEntrySchema.parse(entry)).toEqual(entry);
+  });
+
+  it("a read summary rejects an unknown source", () => {
+    const entry = { type: "read", summary: { source: "ics", range: RANGE } };
+    expect(auditEntrySchema.safeParse(entry).success).toBe(false);
+  });
+
   it("rejects a range that isn't two ISO times in order", () => {
     const ranges = [
       { start: "tomorrow", end: RANGE.end },
