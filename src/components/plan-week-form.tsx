@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 
 /** What the "Plan my week" form shows after the server action runs. */
@@ -11,6 +12,7 @@ export type PlanWeekState =
       /** Goals with no free time before their target date (YYYY-MM-DD). */
       noFreeTime: { title: string; targetDate: string }[];
     }
+  | { status: "not_connected" }
   | { status: "error"; message: string };
 
 interface Props {
@@ -59,6 +61,15 @@ export function PlanWeekForm({ action }: Props) {
             </ul>
           )}
         </>
+      )}
+      {state.status === "not_connected" && (
+        <p role="status" className="text-sm">
+          Choose a calendar source in{" "}
+          <Link href="/settings" className="underline">
+            Settings
+          </Link>{" "}
+          first, then plan your week.
+        </p>
       )}
       {state.status === "error" && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">

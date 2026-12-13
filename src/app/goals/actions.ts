@@ -14,6 +14,7 @@ export async function planMyWeek(): Promise<PlanWeekState> {
   const owner = await getCurrentOwnerId();
   const result = await planWeek(owner, new Date());
   if (result.status === "error") return { status: "error", message: GENERIC_ERROR };
+  if (result.status === "not_connected") return { status: "not_connected" };
   return {
     status: "planned",
     saved: result.saved,

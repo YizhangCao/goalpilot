@@ -28,7 +28,9 @@ export interface NoFreeTimeGoal {
 }
 
 export type PlanWeekResult =
-  { status: "planned"; saved: number; noFreeTime: NoFreeTimeGoal[] } | { status: "error" };
+  | { status: "planned"; saved: number; noFreeTime: NoFreeTimeGoal[] }
+  | { status: "not_connected" }
+  | { status: "error" };
 
 type DropReason = "invalid_block" | "unknown_goal" | "after_target_date" | "overlaps";
 
@@ -49,7 +51,8 @@ export async function planWeek(
 ): Promise<PlanWeekResult> {
   const owner = ownerIdSchema.parse(ownerId);
   const source = await getCalendarSourceChoice(owner);
-  if (!source) return { status: "error" };
+  // No calendar chosen: plan nothing rather than plan from no busy times.
+  if (!source) return { status: "not_connected" };
 
   const window: TimeRange = { start: now, end: new Date(now.getTime() + PLANNING_DAYS * DAY_MS) };
   const goals = await listGoals(owner);
