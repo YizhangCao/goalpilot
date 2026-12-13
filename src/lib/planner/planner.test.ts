@@ -327,6 +327,31 @@ describe("reasons from facts only", () => {
     expect(first.reason).toMatch(/\b60% left\b/);
   });
 
+  it("counts a deadline at 08:00 tomorrow, seen at 09:00 today, as 1 day away", () => {
+    const { blocks } = planBlocks(
+      baseInput({
+        goals: [{ id: GOAL_A, targetDate: utc("2026-12-15T08:00:00"), progress: 0 }],
+      }),
+    );
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks[0].reason).toMatch(/\bdeadline in 1 day\b/);
+  });
+
+  it("counts deadline days on the user's local calendar", () => {
+    // Monday 09:00 in New York (14:00 UTC); due Monday 20:00 there, which is Tuesday in UTC.
+    const now = utc("2026-12-14T14:00:00");
+    const { blocks } = planBlocks(
+      baseInput({
+        now,
+        window: { start: now, end: utc("2026-12-21T14:00:00") },
+        timeZone: "America/New_York",
+        goals: [{ id: GOAL_A, targetDate: utc("2026-12-15T01:00:00"), progress: 0 }],
+      }),
+    );
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks[0].reason).toMatch(/\bdeadline today\b/);
+  });
+
   it("keeps every reason short", () => {
     for (const block of planBlocks(baseInput()).blocks) {
       expect(block.reason.length).toBeGreaterThan(0);
@@ -439,6 +464,9 @@ describe("rejects malformed input instead of planning from it", () => {
       ["minBlockMinutes 0", { minBlockMinutes: 0 }],
       ["minBlockMinutes −5", { minBlockMinutes: -5 }],
       ["minBlockMinutes NaN", { minBlockMinutes: NaN }],
+      // Blocks are at most 60 minutes, so a larger minimum can't be met.
+      ["minBlockMinutes 61", { minBlockMinutes: 61 }],
+      ["minBlockMinutes 90", { minBlockMinutes: 90 }],
       ["effortHours 0", { effortHours: 0 }],
       ["effortHours Infinity", { effortHours: Infinity }],
       ["effortHours NaN", { effortHours: NaN }],
