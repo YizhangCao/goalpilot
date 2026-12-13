@@ -173,14 +173,22 @@ function byUrgency(goals: readonly PlannerGoal[]): PlannerGoal[] {
 
 const DAY = 24 * 60 * MINUTE;
 
+/** The local calendar date of an instant, as UTC midnight of that date, for counting days. */
+function localMidnight(instant: Date, format: Formatter): number {
+  const f = localFields(instant.getTime(), format);
+  return Date.UTC(f.year, f.month - 1, f.day);
+}
+
 /**
  * A short reason built only from numbers the planner used, for example
  * "Free 2-hour window, deadline in 3 days, 40% left". Never from calendar text.
  */
-function reasonFor(freeLength: number, goal: PlannerGoal, now: Date): string {
+function reasonFor(freeLength: number, goal: PlannerGoal, now: Date, format: Formatter): string {
   const minutes = Math.floor(freeLength / MINUTE);
   const size = minutes % 60 === 0 ? `${minutes / 60}-hour` : `${minutes}-minute`;
-  const days = Math.floor((goal.targetDate.getTime() - now.getTime()) / DAY);
+  const days = Math.round(
+    (localMidnight(goal.targetDate, format) - localMidnight(now, format)) / DAY,
+  );
   const deadline =
     days === 0 ? "deadline today" : `deadline in ${days} ${days === 1 ? "day" : "days"}`;
   return `Free ${size} window, ${deadline}, ${100 - goal.progress}% left`;
@@ -227,7 +235,11 @@ function assertValidInput(input: PlannerInput): void {
     throw new RangeError("Invalid busy or pending range");
   }
   const { minBlockMinutes, effortHours } = input.settings ?? {};
-  if ([minBlockMinutes, effortHours].some((value) => value !== undefined && !isPositive(value))) {
+  // Blocks are at most BLOCK_MINUTES long, so a larger minimum could never be met.
+  if (
+    [minBlockMinutes, effortHours].some((value) => value !== undefined && !isPositive(value)) ||
+    (minBlockMinutes !== undefined && minBlockMinutes > BLOCK_MINUTES)
+  ) {
     throw new RangeError("Invalid planner settings");
   }
   if (
@@ -251,10 +263,11 @@ export function planBlocks(input: PlannerInput): PlanResult {
   assertValidInput(input);
   const taken = merge([...input.busy, ...input.pending]);
   const from = new Date(Math.max(input.now.getTime(), input.window.start.getTime()));
+  const format = formatterFor(input.timeZone);
   const free = workingRanges(
     { start: from, end: input.window.end },
     input.workingHours ?? DEFAULT_WORKING_HOURS,
-    formatterFor(input.timeZone),
+    format,
   ).flatMap((day) => subtract(day, taken).map((slot) => ({ ...slot, day: day.day })));
   const minBlock = (input.settings?.minBlockMinutes ?? DEFAULT_MIN_BLOCK_MINUTES) * MINUTE;
   const effort = (input.settings?.effortHours ?? DEFAULT_EFFORT_HOURS) * 60 * MINUTE;
@@ -293,7 +306,7 @@ export function planBlocks(input: PlannerInput): PlanResult {
         goalId: goal.id,
         start: new Date(start),
         end: new Date(end),
-        reason: reasonFor(freeLength, goal, input.now),
+        reason: reasonFor(freeLength, goal, input.now, format),
       });
       slot.start = new Date(end);
       usedDays.add(slot.day);
