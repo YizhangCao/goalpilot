@@ -289,7 +289,7 @@ describe("GoalList comments (#30)", () => {
 
     await userEvent
       .setup()
-      .click(within(item("Finish thesis")).getByRole("button", { name: "Edit" }));
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }));
 
     expect(screen.getByRole("list", { name: "Comments on Finish thesis" })).toBeInTheDocument();
   });
