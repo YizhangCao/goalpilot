@@ -51,8 +51,9 @@ Vercel runs `npm run vercel-build` instead of `npm run build`. It runs `scripts/
 
 - On a **production** build of a commit on `main` (`VERCEL_ENV=production` and `VERCEL_GIT_COMMIT_REF=main`) the script applies pending migrations with `prisma migrate deploy`. It uses `DATABASE_URL_UNPOOLED` when that's set, because migrations need a direct connection, and `DATABASE_URL` otherwise. If a migration fails, the build fails and the previous deploy stays live.
 - **Preview builds don't migrate.** A PR that adds tables or columns may have pages that error on its preview until it merges and production migrates.
-- A production deploy from any other source (a promoted preview from another branch, or `vercel --prod` from a laptop) skips migrations too. Production deploys should go only through merges to `main`.
+- **A production build from anywhere else fails.** A promoted preview from another branch, or `vercel --prod` from a laptop, stops with "Refusing a production build from ref …" and exits non-zero, so the previous deploy stays live. Production deploys go only through merges to `main`.
 - Production never runs `prisma migrate dev`.
+- **If a migration fails partway,** Prisma records it as failed and refuses later deploys until it's resolved. Check what it applied with `npx prisma migrate status`, then either undo those changes and run `npx prisma migrate resolve --rolled-back <migration>` (fix the migration in a new PR; the next merge applies it), or finish it by hand and run `npx prisma migrate resolve --applied <migration>`. Run these against the production branch's direct URL (`DATABASE_URL_UNPOOLED`), set only in that shell. See Prisma's [patching and hotfixing guide](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing).
 
 Environment variables are set in Vercel (Settings → Environment Variables), never in the repo:
 
