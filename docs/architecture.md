@@ -101,7 +101,14 @@ The planner service still validates at its own boundary (zod for Google response
 - Every block parses with the suggestion schema and passes `checkSuggestionAgainstGoals`.
 - The same input always gives the same output, and the input is left unchanged.
 
-**Planner service** (`src/server/services/planner.ts`): resolves the session user, reads busy intervals through `src/server/calendar/` (logging the read), loads the user's goals, and calls the planner. It then checks each block again before saving it: the suggestion schema (`src/lib/schemas/suggestion.ts`), `checkSuggestionAgainstGoals` (the goal belongs to the user, and the block ends by the target date) and `overlapsBusy`. A block that fails a check is dropped and logged as a planner error, never saved. Each saved block becomes a `pending` suggestion plus a `suggestion` audit row in the same transaction. If the calendar isn't connected or the token has expired, the service stops before planning and asks the user to reconnect (US-2).
+**Planner service** (`src/server/services/planner.ts`, [#24](https://github.com/YizhangCao/goalpilot/issues/24)): `planWeek(owner, now, planner = deterministicPlanner)`, called by the "Plan my week" server action on `/goals` (`planMyWeek`, which takes no arguments and gets the owner from the session).
+
+1. If the owner has no calendar source (no `CalendarSetting` row), it stops before reading or planning and returns `not_connected`; the UI asks the user to choose one in Settings (US-2).
+2. Otherwise it reads busy intervals for the next 7 days (`PLANNING_DAYS`) through `readCalendarBusy` (see [Calendar sources](#calendar-sources)), so the read is audited first. It also loads the owner's goals and the time ranges of their `pending` suggestions.
+3. It calls the planner in the demo time zone (`DEMO_TIME_ZONE`, until users have a time zone setting) with default working hours. A `RangeError` from the planner, or any other failure while planning (bad source data, a database or audit error), becomes the generic "Planning failed. Try again later." The action logs only the error's class name, never its message.
+4. It checks each block again before saving it: the times go through `toISOString()` and `plannedBlockSchema` (`src/lib/schemas/suggestion.ts`), then `checkSuggestionAgainstGoals` (the goal belongs to the owner, and the block ends by its target date), then `overlapsBusy` against the busy intervals, the pending suggestions and the blocks already accepted in this run. A block that fails a check is dropped and logged with a reason code only (never calendar data), and never saved.
+5. It saves the accepted blocks in one transaction: each becomes a `pending` suggestion plus a `suggestion` audit row (suggestion ID, goal ID, range), so the run is saved whole or not at all.
+6. Goals the planner lists as `no_free_time` are returned with their title and target date, and the UI shows "<title>: No free time before Dec 12". Nothing is saved for them.
 
 ### Planner interface and an optional LLM planner
 
@@ -138,7 +145,7 @@ Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email 
 
 - `User`, `Account`, `Session`, `VerificationToken`: Auth.js Prisma adapter tables. Google tokens are stored on `Account`. `Goal.ownerId` is a foreign key to `User` (cascade on delete).
 - `Goal`: owner, title, description, targetDate, progress, status, timestamps.
-- `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`), transitions (actor and time of each status change), calendarEventId (V2).
+- `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`, default `pending`), transitions (JSON, `{ from, to, actorId, at }` for each status change), timestamps. Deleting the goal or the owner deletes its suggestions; the audit log keeps the record. calendarEventId comes with V2.
 - `AuditEvent`: owner, type, summary (JSON), createdAt.
 - `CalendarSetting`: owner (the primary key, so one row per owner), source (`CalendarSourceKind`: `demo` now), updatedAt. No row means the calendar is not connected. `ownerId` is a plain string for now; the relation to `User` is tracked in #55.
 - V2: `DailyBrief` (owner, date, content), `CoachLink`, `Comment` (goal, author, body).

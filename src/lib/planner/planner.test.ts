@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
-import { agentSuggestionSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
+import { plannedBlockSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
 import { deterministicPlanner, planBlocks, type PlannedBlock, type PlannerInput } from "./planner";
 
 const GOAL_A = "cgoalalphaaaaa";
@@ -403,7 +403,7 @@ describe("output passes the existing guards", () => {
       goals: [{ id: GOAL_A, targetDate: utc("2026-12-14T09:45:00"), progress: 0 }],
     });
     const [block] = planBlocks(input).blocks;
-    const parsed = agentSuggestionSchema.parse({
+    const parsed = plannedBlockSchema.parse({
       goalId: block.goalId,
       start: block.start.toISOString(),
       end: block.end.toISOString(),
