@@ -1,9 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { executeOnTestDb } from "./test-db";
 
 // The app has no path that writes audit rows from a browser (append-only, and no
 // planner yet), so this test seeds them straight into the test database.
-// OWNER is DEV_OWNER_ID in playwright.config.ts; the other owner's row must not show.
+// `page` is signed in as the E2E user ("e2e-user", see e2e/fixtures.ts); the
+// other owner's row must not show.
 const CLEAR = `DELETE FROM "AuditEvent" WHERE "ownerId" IN ('e2e-user', 'e2e-other-user');`;
 
 const SEED = `${CLEAR}
