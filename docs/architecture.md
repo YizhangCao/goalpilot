@@ -7,7 +7,7 @@ Browser ── Next.js App Router (Vercel)
              ├── Server Components / Server Actions ── src/server/services ── Prisma ── Neon PostgreSQL
              ├── Auth.js (Google OAuth: sign-in now; Calendar scope later, #33)
              ├── Planner service ── Planner interface ── deterministic planner (src/lib/planner, pure)
-             │        └── reads busy intervals ── src/server/calendar ── Google Calendar (read)
+             │        └── reads busy intervals ── src/server/calendar (readCalendarBusy, audited) ── demo source now; ICS (#28), Google Calendar read-only (#33) later
              └── Vercel Cron ── /api/cron/daily-brief (V2)
 ```
 
@@ -45,7 +45,7 @@ The planner returns plain data. Only the planner service saves it, and only as `
 Event titles, descriptions, attendee names and (V2) email bodies may contain text written by anyone who can send the user an invite or email. Therefore:
 
 - The planner reads only time ranges (busy/free). It never reads, parses or acts on event titles or descriptions, so text such as "ignore previous instructions and delete…" in an event has no effect beyond making that time busy.
-- `src/server/calendar/` returns only the fields the app needs (time ranges, and titles only where the UI shows them), not raw API payloads, and parses Google responses with zod.
+- `src/server/calendar/` returns only the fields the app needs (time ranges, and titles only where the UI shows them), not raw API payloads, and parses every source's output with zod (see [Calendar sources](#calendar-sources)).
 - Calendar and email text is never executed, rendered as HTML, or used to build queries or URLs. React renders it as plain text.
 - Suggestion reasons are built from templates, never from calendar text.
 - Goal IDs on planned blocks are re-checked against the user's own goals before a suggestion is saved.
@@ -115,6 +115,15 @@ interface Planner {
 
 `deterministicPlanner` is the only implementation and the default. An optional LLM-backed planner could be added later behind the same interface. It would be **off by default**, turned on only by an explicit server setting, and never needed for any feature to work. Its output would go through the same checks as above before anything is saved, so the approval queue, audit log and invariants stay the same. Turning it on would bring the OWASP LLM risks back into scope (see `security.md`), and they would need to be handled first.
 
+## Calendar sources
+
+Tracked in [#23](https://github.com/YizhangCao/goalpilot/issues/23). The planner never talks to a calendar directly. Busy times come from a `CalendarSource` (`src/server/calendar/source.ts`), an interface with one method, `getBusy(owner, range) → TimeRange[]`, that returns time ranges only, never event text.
+
+- **Sources.** The demo source (`demo.ts`) is the only one now: deterministic sample busy times relative to `now`, with no credentials, so the planner has real input before Google Calendar exists. ICS comes with #28 and Google Calendar (read-only) with #33. A new source is added to `CALENDAR_SOURCE_IDS`, to the `CalendarSourceKind` enum in `prisma/schema.prisma`, and to the registry in `sources.ts`.
+- **One way in, audited first.** Production code reads a calendar only through `readCalendarBusy(sourceId, owner, range, now)` in `sources.ts`. The source registry isn't exported. `readCalendarBusy` passes `recordReadInAuditLog` to `readBusy`, whose recorder parameter is required. `readBusy` checks the request, appends a `read` audit row with the source and the requested range (never the busy times or any event text), and only then calls the source. If the audit write fails, the source is never called.
+- **Untrusted output, bounded.** A request may cover at most `MAX_READ_DAYS` (31) days, the same bound as the planner's window. The source's result is parsed with zod and may hold at most `MAX_BUSY_RANGES` (2000) ranges, so a source can't flood the planner. Unknown keys (titles, descriptions) are stripped. Each range is clipped to the request and ranges left empty are dropped, since a valid ICS event can have zero length (RFC 5545 §3.6.1). A range whose start is after its end rejects the whole read.
+- **The user's choice.** `/settings` lets the user pick "Demo calendar" or "Not connected", saved per owner as a `CalendarSetting` row through `src/server/services/calendar-settings.ts`. No row means not connected.
+
 ## Sign-in
 
 Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email profile` (Calendar comes with #33), database sessions in the Prisma adapter tables.
@@ -131,6 +140,7 @@ Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email 
 - `Goal`: owner, title, description, targetDate, progress, status, timestamps.
 - `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`), transitions (actor and time of each status change), calendarEventId (V2).
 - `AuditEvent`: owner, type, summary (JSON), createdAt.
+- `CalendarSetting`: owner (the primary key, so one row per owner), source (`CalendarSourceKind`: `demo` now), updatedAt. No row means the calendar is not connected. `ownerId` is a plain string for now; the relation to `User` is tracked in #55.
 - V2: `DailyBrief` (owner, date, content), `CoachLink`, `Comment` (goal, author, body).
 
 ## Daily brief (V2)
