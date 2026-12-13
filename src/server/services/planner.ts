@@ -20,7 +20,15 @@ const PLANNING_TIME_ZONE = DEMO_TIME_ZONE;
 
 const ownerIdSchema = z.string().min(1);
 
-export type PlanWeekResult = { status: "planned"; saved: number } | { status: "error" };
+/** A goal the planner found no free time for before its target date. */
+export interface NoFreeTimeGoal {
+  goalId: string;
+  title: string;
+  targetDate: Date;
+}
+
+export type PlanWeekResult =
+  { status: "planned"; saved: number; noFreeTime: NoFreeTimeGoal[] } | { status: "error" };
 
 type DropReason = "invalid_block" | "unknown_goal" | "after_target_date" | "overlaps";
 
@@ -57,8 +65,9 @@ export async function planWeek(
   });
 
   let blocks: PlannedBlock[];
+  let unplaced: { goalId: string }[];
   try {
-    ({ blocks } = await planner.plan({
+    ({ blocks, unplaced } = await planner.plan({
       now,
       window,
       timeZone: PLANNING_TIME_ZONE,
@@ -120,5 +129,10 @@ export async function planWeek(
     },
     { timeout: SAVE_TIMEOUT_MS },
   );
-  return { status: "planned", saved: accepted.length };
+  // Only the owner's own goals are listed, by the title and date stored for them.
+  const noFreeTime = unplaced.flatMap(({ goalId }) => {
+    const goal = goals.find((candidate) => candidate.id === goalId);
+    return goal ? [{ goalId: goal.id, title: goal.title, targetDate: goal.targetDate }] : [];
+  });
+  return { status: "planned", saved: accepted.length, noFreeTime };
 }

@@ -3,10 +3,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { GoalForm } from "@/components/goal-form";
 import { GoalList } from "@/components/goal-list";
+import { PlanWeekForm } from "@/components/plan-week-form";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { GoalView } from "@/components/goal-view";
 import { getCurrentOwnerId } from "@/server/auth";
 import { listGoals, type Goal } from "@/server/services/goals";
+import { planMyWeek } from "./actions";
 
 export const metadata: Metadata = { title: "Goals · GoalPilot" };
 
@@ -47,6 +49,19 @@ export default function GoalsPage() {
           New goal
         </h2>
         <GoalForm mode="create" />
+      </section>
+
+      <section
+        aria-labelledby="plan-week"
+        className="mt-6 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+      >
+        <h2 id="plan-week" className="mb-1 text-lg font-medium">
+          Plan my week
+        </h2>
+        <p className="mb-3 text-sm text-zinc-500">
+          Suggests time blocks for the next 7 days. Nothing changes until you approve them.
+        </p>
+        <PlanWeekForm action={planMyWeek} />
       </section>
 
       <section aria-label="Goal list" className="mt-8">
