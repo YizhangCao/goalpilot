@@ -26,7 +26,8 @@ async function openEditForm(page: Page): Promise<Locator> {
     .getByRole("list", { name: "Goals" })
     .getByRole("listitem")
     .filter({ hasText: "[verify] edit target" });
-  await item.getByRole("button", { name: "Edit" }).click();
+  // Exact: the title contains "edit", so "Delete <title>" would also match a substring (#13).
+  await item.getByRole("button", { name: "Edit [verify] edit target", exact: true }).click();
   return item.getByRole("form", { name: "Edit goal" });
 }
 
