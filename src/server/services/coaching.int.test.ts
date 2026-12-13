@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { seedUsers } from "../../../test/seed-users";
-import { acceptInvite, createInvite } from "./coach-links";
+import { acceptInvite, createInvite, revokeCoachLink } from "./coach-links";
 import { createGoal } from "./goals";
 import { listCoachees, listCoacheeGoals } from "./coaching";
 
@@ -13,9 +13,10 @@ const COACH = "coach-carol";
 const STRANGER = "coach-dave";
 
 async function linkCoach(userId: string, coachId: string) {
-  const { token } = await createInvite(userId);
+  const { link, token } = await createInvite(userId);
   const result = await acceptInvite(coachId, token);
   if (!result.ok) throw new Error(`accept failed: ${result.reason}`);
+  return link.id;
 }
 
 beforeEach(async () => {
@@ -92,5 +93,52 @@ describe("listCoachees", () => {
     expect(await listCoachees(COACH)).toEqual([
       { userId: BOB, displayName: `${BOB}@example.test` },
     ]);
+  });
+});
+
+describe("revokeCoachLink", () => {
+  it("ends an active link: afterwards the coach sees nothing", async () => {
+    await createGoal(ALICE, { title: "Apply", targetDate: "2026-12-20" });
+    const linkId = await linkCoach(ALICE, COACH);
+
+    expect(await revokeCoachLink(ALICE, linkId)).toBe(true);
+
+    expect(await listCoacheeGoals(COACH, ALICE)).toBeNull();
+    expect(await listCoachees(COACH)).toEqual([]);
+    const stored = await db.coachLink.findUniqueOrThrow({ where: { id: linkId } });
+    expect(stored.status).toBe("revoked");
+    expect(stored.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("cancels a pending invite, so its link no longer works", async () => {
+    const { link, token } = await createInvite(ALICE);
+
+    expect(await revokeCoachLink(ALICE, link.id)).toBe(true);
+    expect(await acceptInvite(COACH, token)).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("can't revoke another user's link", async () => {
+    const linkId = await linkCoach(ALICE, COACH);
+
+    expect(await revokeCoachLink(BOB, linkId)).toBe(false);
+    expect(await revokeCoachLink(COACH, linkId)).toBe(false);
+    expect(await listCoacheeGoals(COACH, ALICE)).toEqual([]);
+  });
+
+  it("returns false for a link that is already revoked or doesn't exist", async () => {
+    const linkId = await linkCoach(ALICE, COACH);
+    await revokeCoachLink(ALICE, linkId);
+
+    expect(await revokeCoachLink(ALICE, linkId)).toBe(false);
+    expect(await revokeCoachLink(ALICE, "no-such-link")).toBe(false);
+    expect(await revokeCoachLink(ALICE, "")).toBe(false);
+  });
+
+  it("lets the user invite the same coach again after revoking", async () => {
+    const linkId = await linkCoach(ALICE, COACH);
+    await revokeCoachLink(ALICE, linkId);
+
+    await linkCoach(ALICE, COACH);
+    expect(await listCoacheeGoals(COACH, ALICE)).toEqual([]);
   });
 });
