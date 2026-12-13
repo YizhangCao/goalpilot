@@ -46,3 +46,12 @@ test("shows only the owner's audit entries, newest first, filtered by type", asy
   await filters.getByRole("link", { name: "All" }).click();
   await expect(entries).toHaveCount(2);
 });
+
+test("falls back to all entries when the type filter is not a known type", async ({ page }) => {
+  await page.goto("/audit?type=bogus");
+
+  const entries = page.getByRole("list", { name: "Audit log" }).getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  const filters = page.getByRole("navigation", { name: "Filter by type" });
+  await expect(filters.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
+});
