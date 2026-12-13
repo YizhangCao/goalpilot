@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refresh } from "../../test/router-mock";
 import { QueueList, type DecisionState, type QueueItemView } from "./queue-list";
@@ -126,5 +127,77 @@ describe("QueueList: decided suggestions", () => {
   it("shows no Decided list when nothing has been decided", () => {
     setup();
     expect(screen.queryByRole("list", { name: "Decided suggestions" })).toBeNull();
+  });
+});
+
+describe("QueueList: Approve and Reject buttons", () => {
+  it("gives each pending item Approve and Reject buttons named with its goal title", () => {
+    setup();
+
+    for (const title of ["Job applications", "<b>Thesis</b>"]) {
+      expect(screen.getByRole("button", { name: `Approve ${title}` })).toBeTruthy();
+      expect(screen.getByRole("button", { name: `Reject ${title}` })).toBeTruthy();
+    }
+  });
+
+  it("approves from the keyboard: Tab to the button, then Enter", async () => {
+    const { approve } = setup();
+    const user = userEvent.setup();
+
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Approve Job applications" }),
+    );
+    await user.keyboard("{Enter}");
+
+    expect(approve).toHaveBeenCalledWith(pending[0].id);
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Approved Job applications.",
+    );
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("rejects from the keyboard with Space", async () => {
+    const { reject } = setup();
+    const user = userEvent.setup();
+
+    screen.getByRole("button", { name: "Reject <b>Thesis</b>" }).focus();
+    await user.keyboard(" ");
+
+    expect(reject).toHaveBeenCalledWith(pending[1].id);
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Rejected <b>Thesis</b>.",
+    );
+  });
+
+  it("says the time was no longer free when approving ends in a conflict", async () => {
+    const approve = vi.fn(async (): Promise<DecisionState> => ({ status: "conflict" }));
+    setup({ approve });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Approve Job applications" }));
+
+    expect(await screen.findByRole("status")).toHaveProperty(
+      "textContent",
+      "Job applications: that time is no longer free, so it was marked as conflicting.",
+    );
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("shows the action's error as an alert and doesn't refresh", async () => {
+    const reject = vi.fn(async (): Promise<DecisionState> => ({
+      status: "error",
+      message: "That suggestion can't be changed. Refresh and try again.",
+    }));
+    setup({ reject });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Reject Job applications" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "That suggestion can't be changed. Refresh and try again.",
+    );
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
