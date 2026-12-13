@@ -76,7 +76,8 @@ function checkWindow(window: IcsWindow): Intl.DateTimeFormat {
 /** The file's text without a byte order mark or surrounding blank lines, if it looks like a calendar. */
 function checkText(text: string): string {
   if (Buffer.byteLength(text, "utf8") > MAX_ICS_BYTES) throw new IcsImportError("too_large");
-  const body = text.replace(/^﻿/, "").trim();
+  // trim() also removes a byte order mark (U+FEFF counts as white space).
+  const body = text.trim();
   if (body === "") throw new IcsImportError("empty");
   if (!/^BEGIN:VCALENDAR\r?(\n|$)/i.test(body)) throw new IcsImportError("not_ics");
   if (!/(^|\n)END:VCALENDAR$/i.test(body)) throw new IcsImportError("malformed");
