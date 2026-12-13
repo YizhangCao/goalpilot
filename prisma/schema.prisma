@@ -101,3 +101,16 @@ model AuditEvent {
 
   @@index([ownerId, createdAt])
 }
+
+// Keep in step with CALENDAR_SOURCE_IDS in src/server/calendar/source.ts.
+enum CalendarSourceKind {
+  demo
+}
+
+// The owner's chosen calendar source. No row means "Not connected".
+model CalendarSetting {
+  // Plain string for now; a relation to User.id (onDelete: Cascade) is tracked in #55.
+  ownerId   String             @id
+  source    CalendarSourceKind
+  updatedAt DateTime           @updatedAt
+}
