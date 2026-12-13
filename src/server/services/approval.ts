@@ -13,6 +13,7 @@ import {
 import type { Suggestion } from "@/generated/prisma/client";
 import { readCalendarBusy } from "@/server/calendar/sources";
 import { db } from "@/server/db";
+import { append } from "@/server/services/audit";
 import { getCalendarSourceChoice } from "@/server/services/calendar-settings";
 
 // Every function takes the owner explicitly and scopes its query by it.
@@ -72,6 +73,8 @@ export async function listQueue(ownerId: string): Promise<{ pending: QueueItem[]
 }
 
 const statusSchema = z.enum(["pending", "approved", "rejected", "executed", "conflict"]);
+/** The statuses a decision in the queue can end in. */
+const auditDecisionSchema = z.enum(["approved", "rejected", "conflict"]);
 const storedTransitionsSchema = z.array(
   z.strictObject({
     from: statusSchema,
@@ -112,15 +115,20 @@ async function decide(owner: string, row: Suggestion, move: Decide, now: Date) {
     if (error instanceof InvalidTransitionError) throw new ApprovalError();
     throw error;
   }
-  // The status condition makes a second, concurrent decision a no-op.
-  const { count } = await db.suggestion.updateMany({
-    where: { id: row.id, ownerId: owner, status: "pending" },
-    data: {
-      status: next.status,
-      transitions: next.transitions.map((t) => ({ ...t, at: t.at.toISOString() })),
-    },
+  const decision = auditDecisionSchema.parse(next.status);
+  // One transaction: the status change commits with its decision row, or neither does.
+  await db.$transaction(async (tx) => {
+    // The status condition makes a second, concurrent decision a no-op.
+    const { count } = await tx.suggestion.updateMany({
+      where: { id: row.id, ownerId: owner, status: "pending" },
+      data: {
+        status: next.status,
+        transitions: next.transitions.map((t) => ({ ...t, at: t.at.toISOString() })),
+      },
+    });
+    if (count === 0) throw new ApprovalError();
+    await append(tx, owner, { type: "decision", summary: { suggestionId: row.id, decision } });
   });
-  if (count === 0) throw new ApprovalError();
   return next.status;
 }
 
