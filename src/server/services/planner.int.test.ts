@@ -9,9 +9,15 @@ import {
 } from "@/lib/planner/planner";
 import { DEMO_TIME_ZONE, createDemoSource } from "@/server/calendar/demo";
 import { db } from "@/server/db";
-import { list } from "@/server/services/audit";
+import { append, list } from "@/server/services/audit";
 import { setCalendarSourceChoice } from "@/server/services/calendar-settings";
 import { PLANNING_DAYS, planWeek } from "./planner";
+
+// append runs for real unless a test makes it fail.
+vi.mock("@/server/services/audit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/services/audit")>();
+  return { ...actual, append: vi.fn(actual.append) };
+});
 
 const ALICE = "owner-alice";
 const BOB = "owner-bob";
@@ -171,5 +177,66 @@ describe("planWeek: reads the chosen calendar source, runs the planner and saves
 
     expect(await planWeek(ALICE, NOW, throwing)).toEqual({ status: "error" });
     expect(await savedFor(ALICE)).toEqual([]);
+  });
+});
+
+describe("planWeek: each saved block becomes a pending suggestion plus a suggestion audit row in the same transaction", () => {
+  async function twoBlocks() {
+    const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+    const essay = await goal(ALICE, "Essay", "2026-12-19T00:00:00Z");
+    return [
+      block(thesis.id, "2026-12-14T13:00:00", "2026-12-14T14:00:00"),
+      block(essay.id, "2026-12-15T13:00:00", "2026-12-15T14:00:00"),
+    ];
+  }
+
+  it("each saved suggestion has a suggestion audit row with its ID, goal and range, all the owner's", async () => {
+    const blocks = await twoBlocks();
+
+    await planWeek(ALICE, NOW, fixedPlanner(blocks));
+
+    const suggestions = await db.suggestion.findMany({ where: { ownerId: ALICE } });
+    const rows = await list(ALICE, { type: "suggestion" });
+    expect(rows.map((row) => row.summary)).toEqual(
+      expect.arrayContaining(
+        suggestions.map((s) => ({
+          suggestionId: s.id,
+          goalId: s.goalId,
+          range: { start: s.start.toISOString(), end: s.end.toISOString() },
+        })),
+      ),
+    );
+    expect(rows).toHaveLength(2);
+    // The IDs in each summary belong to the owner: her suggestion, for her goal.
+    const aliceGoalIds = (await db.goal.findMany({ where: { ownerId: ALICE } })).map((g) => g.id);
+    for (const row of rows) {
+      const summary = row.summary as { suggestionId: string; goalId: string };
+      const suggestion = await db.suggestion.findFirst({
+        where: { id: summary.suggestionId, ownerId: ALICE },
+      });
+      expect(suggestion?.goalId).toBe(summary.goalId);
+      expect(aliceGoalIds).toContain(summary.goalId);
+    }
+    expect(await list(BOB)).toEqual([]);
+  });
+
+  it("if a suggestion audit row can't be written, no suggestion from the run is saved", async () => {
+    const blocks = await twoBlocks();
+    const real = vi.mocked(append).getMockImplementation()!;
+    let suggestionRows = 0;
+    vi.mocked(append).mockImplementation(async (tx, owner, input) => {
+      // The calendar read is audited normally; the second suggestion row fails.
+      if (input.type === "suggestion" && ++suggestionRows === 2) throw new Error("audit down");
+      return real(tx, owner, input);
+    });
+
+    try {
+      await expect(planWeek(ALICE, NOW, fixedPlanner(blocks))).rejects.toThrow("audit down");
+    } finally {
+      vi.mocked(append).mockImplementation(real);
+    }
+
+    expect(await savedFor(ALICE)).toEqual([]);
+    expect(await list(ALICE, { type: "suggestion" })).toEqual([]);
   });
 });
