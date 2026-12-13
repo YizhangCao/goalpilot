@@ -24,11 +24,11 @@ function toView(item: QueueItem): QueueItemView {
 // The queue is per owner and per request: never prerender it into the static shell.
 async function Queue() {
   await connection();
-  const { pending } = await listQueue(await getCurrentOwnerId());
+  const { pending, decided } = await listQueue(await getCurrentOwnerId());
   return (
     <QueueList
       pending={pending.map(toView)}
-      decided={[]}
+      decided={decided.map(toView)}
       timeZone={DEMO_TIME_ZONE}
       approve={approveSuggestionAction}
       reject={rejectSuggestionAction}

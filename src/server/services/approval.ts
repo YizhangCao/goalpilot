@@ -51,25 +51,44 @@ export interface QueueItem {
   decidedAt: Date | null;
 }
 
-/** The owner's approval queue: pending suggestions, soonest first. */
-export async function listQueue(ownerId: string): Promise<{ pending: QueueItem[] }> {
-  const owner = ownerIdSchema.parse(ownerId);
-  const rows = await db.suggestion.findMany({
-    where: { ownerId: owner, status: "pending" },
-    orderBy: [{ start: "asc" }, { id: "asc" }],
-    include: { goal: { select: { title: true } } },
-  });
+type RowWithGoal = Suggestion & { goal: { title: string } };
+
+function toQueueItem(row: RowWithGoal): QueueItem {
+  // The decision time is the time of the last transition the queue recorded.
+  const last = storedTransitionsSchema.parse(row.transitions).at(-1);
   return {
-    pending: rows.map((row) => ({
-      id: row.id,
-      goalTitle: row.goal.title,
-      start: row.start,
-      end: row.end,
-      reason: row.reason,
-      status: row.status,
-      decidedAt: null,
-    })),
+    id: row.id,
+    goalTitle: row.goal.title,
+    start: row.start,
+    end: row.end,
+    reason: row.reason,
+    status: row.status,
+    decidedAt: row.status === "pending" ? null : (last?.at ?? row.updatedAt),
   };
+}
+
+/**
+ * The owner's approval queue: pending suggestions soonest first, and decided
+ * ones (approved, rejected, executed or conflicting) latest decision first.
+ */
+export async function listQueue(
+  ownerId: string,
+): Promise<{ pending: QueueItem[]; decided: QueueItem[] }> {
+  const owner = ownerIdSchema.parse(ownerId);
+  const include = { goal: { select: { title: true } } } as const;
+  const [pending, decided] = await Promise.all([
+    db.suggestion.findMany({
+      where: { ownerId: owner, status: "pending" },
+      orderBy: [{ start: "asc" }, { id: "asc" }],
+      include,
+    }),
+    db.suggestion.findMany({
+      where: { ownerId: owner, status: { not: "pending" } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      include,
+    }),
+  ]);
+  return { pending: pending.map(toQueueItem), decided: decided.map(toQueueItem) };
 }
 
 const statusSchema = z.enum(["pending", "approved", "rejected", "executed", "conflict"]);
