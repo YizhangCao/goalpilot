@@ -58,6 +58,17 @@ describe("listCoachLinks", () => {
     expect(links.map((l) => l.id)).toEqual([newer.link.id, older.link.id]);
     for (const link of links) expect(link).not.toHaveProperty("tokenHash");
   });
+
+  it("names the coach on an accepted link, so the user knows whom to revoke", async () => {
+    await seedUsers(ALICE, "coach-erin");
+    await db.user.update({ where: { id: "coach-erin" }, data: { name: "Erin E." } });
+    const { token } = await createInvite(ALICE, NOW);
+    await createInvite(ALICE, new Date(NOW.getTime() + 60_000));
+    await acceptInvite("coach-erin", token, NOW);
+
+    const links = await listCoachLinks(ALICE);
+    expect(links.map((l) => l.coachName)).toEqual([null, "Erin E."]);
+  });
 });
 
 describe("acceptInvite", () => {
