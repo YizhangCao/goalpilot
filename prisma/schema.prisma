@@ -43,6 +43,37 @@ model User {
   accounts Account[]
   sessions Session[]
   goals    Goal[]
+
+  coachLinks    CoachLink[] @relation("CoachLinkUser")
+  coachingLinks CoachLink[] @relation("CoachLinkCoach")
+}
+
+// Coach access (#29, US-6). A user invites a coach with a one-time link; the
+// link turns active only when a signed-in coach accepts it. Only a SHA-256
+// hash of the invite token is stored.
+
+enum CoachLinkStatus {
+  invited
+  active
+  revoked
+}
+
+model CoachLink {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation("CoachLinkUser", fields: [userId], references: [id], onDelete: Cascade)
+  coachId    String?
+  coach      User?           @relation("CoachLinkCoach", fields: [coachId], references: [id], onDelete: Cascade)
+  status     CoachLinkStatus @default(invited)
+  tokenHash  String          @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([userId, status])
+  @@index([coachId, status])
 }
 
 model Account {
