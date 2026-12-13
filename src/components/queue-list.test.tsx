@@ -70,3 +70,61 @@ describe("QueueList: pending suggestions", () => {
     expect(screen.getByText("Nothing is waiting for approval.")).toBeTruthy();
   });
 });
+
+describe("QueueList: decided suggestions", () => {
+  const decided: QueueItemView[] = [
+    {
+      id: "cjld2cjxh0002qzrmn831i7rn",
+      goalTitle: "Lab report",
+      start: "2026-12-14T21:30:00.000Z",
+      end: "2026-12-14T22:30:00.000Z",
+      reason: "Free 1-hour window, deadline in 3 days, 50% left",
+      status: "conflict",
+      decidedAt: "2026-12-13T17:05:00.000Z",
+    },
+    {
+      id: "cjld2cjxh0003qzrmn831i7rn",
+      goalTitle: "Cover letter",
+      start: "2026-12-14T21:00:00.000Z",
+      end: "2026-12-14T22:00:00.000Z",
+      reason: "Free 2-hour window, deadline in 2 days, 100% left",
+      status: "approved",
+      decidedAt: "2026-12-13T16:00:00.000Z",
+    },
+    {
+      id: "cjld2cjxh0004qzrmn831i7rn",
+      goalTitle: "Reading",
+      start: "2026-12-15T21:00:00.000Z",
+      end: "2026-12-15T22:00:00.000Z",
+      reason: "Free 4-hour window, deadline in 9 days, 80% left",
+      status: "rejected",
+      decidedAt: "2026-12-13T15:00:00.000Z",
+    },
+  ];
+
+  it("shows each decided item's goal, time, final status and decision time in a Decided list", () => {
+    setup({ decided });
+
+    const list = screen.getByRole("list", { name: "Decided suggestions" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(text(items[0])).toContain("Lab report");
+    expect(text(items[0])).toContain("Mon, Dec 14, 1:30 – 2:30 PM");
+    expect(text(items[0])).toContain("Conflict: this time is no longer free");
+    expect(text(items[0])).toContain("Decided Dec 13, 9:05 AM");
+    expect(text(items[1])).toContain("Approved");
+    expect(text(items[2])).toContain("Rejected");
+  });
+
+  it("decided items have no Approve or Reject buttons", () => {
+    setup({ pending: [], decided });
+
+    const list = screen.getByRole("list", { name: "Decided suggestions" });
+    expect(within(list).queryAllByRole("button")).toEqual([]);
+  });
+
+  it("shows no Decided list when nothing has been decided", () => {
+    setup();
+    expect(screen.queryByRole("list", { name: "Decided suggestions" })).toBeNull();
+  });
+});

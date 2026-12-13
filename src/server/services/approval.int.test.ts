@@ -296,3 +296,57 @@ describe("every approve, reject or conflict appends a decision audit row in the 
     },
   );
 });
+
+describe("listQueue: decided suggestions keep their final status and decision time", () => {
+  it("lists the owner's decided suggestions, latest decision first, with status and decision time", async () => {
+    const thesis = await goal(ALICE, "Thesis draft");
+    const approved = await suggestion(
+      ALICE,
+      thesis.id,
+      "2026-12-14T13:00:00",
+      "2026-12-14T14:00:00",
+    );
+    const rejected = await suggestion(
+      ALICE,
+      thesis.id,
+      "2026-12-15T13:00:00",
+      "2026-12-15T14:00:00",
+    );
+    const stillPending = await suggestion(
+      ALICE,
+      thesis.id,
+      "2026-12-16T13:00:00",
+      "2026-12-16T14:00:00",
+    );
+    const later = new Date(NOW.getTime() + 60 * 60 * 1000);
+    await approveSuggestion(ALICE, approved.id, NOW);
+    await rejectSuggestion(ALICE, rejected.id, later);
+    const bobGoal = await goal(BOB, "Bob's goal");
+    const bobs = await suggestion(BOB, bobGoal.id, "2026-12-14T09:00:00", "2026-12-14T10:00:00");
+    await db.suggestion.update({ where: { id: bobs.id }, data: { status: "rejected" } });
+
+    const { pending, decided } = await listQueue(ALICE);
+
+    expect(pending.map((item) => item.id)).toEqual([stillPending.id]);
+    expect(decided).toEqual([
+      {
+        id: rejected.id,
+        goalTitle: "Thesis draft",
+        start: rejected.start,
+        end: rejected.end,
+        reason: rejected.reason,
+        status: "rejected",
+        decidedAt: later,
+      },
+      {
+        id: approved.id,
+        goalTitle: "Thesis draft",
+        start: approved.start,
+        end: approved.end,
+        reason: approved.reason,
+        status: "approved",
+        decidedAt: NOW,
+      },
+    ]);
+  });
+});
