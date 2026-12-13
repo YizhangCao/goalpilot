@@ -14,7 +14,8 @@ export interface QueueItemView {
 }
 
 /** What an approve or reject action returns. */
-export type DecisionState = { status: "ok" } | { status: "error"; message: string };
+export type DecisionState =
+  { status: "ok" } | { status: "conflict" } | { status: "error"; message: string };
 
 type QueueListProps = {
   pending: QueueItemView[];

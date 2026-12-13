@@ -3,13 +3,17 @@ import { z } from "zod";
 import {
   approve,
   InvalidTransitionError,
+  markConflict,
+  overlapsBusy,
   reject,
   type Suggestion as QueueSuggestion,
   type SuggestionStatus,
   type TransitionContext,
 } from "@/lib/approval/queue";
 import type { Suggestion } from "@/generated/prisma/client";
+import { readCalendarBusy } from "@/server/calendar/sources";
 import { db } from "@/server/db";
+import { getCalendarSourceChoice } from "@/server/services/calendar-settings";
 
 // Every function takes the owner explicitly and scopes its query by it.
 const ownerIdSchema = z.string().min(1);
@@ -24,6 +28,14 @@ export class ApprovalError extends Error {
   constructor() {
     super("The suggestion can't be decided");
     this.name = "ApprovalError";
+  }
+}
+
+/** The owner has no calendar source, so the slot can't be re-checked before approving. */
+export class CalendarNotConnectedError extends Error {
+  constructor() {
+    super("No calendar source to check the slot against");
+    this.name = "CalendarNotConnectedError";
   }
 }
 
@@ -112,14 +124,28 @@ async function decide(owner: string, row: Suggestion, move: Decide, now: Date) {
   return next.status;
 }
 
-/** Approves the owner's pending suggestion. */
+/**
+ * Approves the owner's pending suggestion, after re-checking its slot against
+ * the owner's calendar as it is now (an audited read). If the slot is no
+ * longer free, the suggestion is marked `conflict` instead. With no calendar
+ * source the slot can't be checked, so nothing changes (fail closed).
+ */
 export async function approveSuggestion(
   ownerId: string,
   suggestionId: unknown,
   now: Date,
-): Promise<{ status: "approved" }> {
+): Promise<{ status: "approved" | "conflict" }> {
   const owner = ownerIdSchema.parse(ownerId);
   const row = await loadOwned(owner, suggestionId);
+  // A decided item fails here, before any calendar read.
+  if (row.status !== "pending") throw new ApprovalError();
+  const source = await getCalendarSourceChoice(owner);
+  if (!source) throw new CalendarNotConnectedError();
+  const busy = await readCalendarBusy(source, owner, { start: row.start, end: row.end }, now);
+  if (overlapsBusy(row, busy)) {
+    await decide(owner, row, markConflict, now);
+    return { status: "conflict" };
+  }
   await decide(owner, row, approve, now);
   return { status: "approved" };
 }
