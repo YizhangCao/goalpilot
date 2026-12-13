@@ -10,14 +10,18 @@ GoalPilot is a goal planner that plans _with_ the user: it reads the busy times 
 
 Next.js 16 App Router · TypeScript (strict) · Tailwind CSS v4 · Prisma + PostgreSQL on Neon · Auth.js with Google · Vitest · Playwright · Vercel (hosting and Cron).
 
-The repo is still the create-next-app scaffold; the rest of the stack is being added. Your built-in Next.js knowledge may be out of date. Read `node_modules/next/dist/docs/` before using a Next API.
+Your built-in Next.js knowledge may be out of date. Read `node_modules/next/dist/docs/` before using a Next API.
 
 ## Commands
 
 - `npm run dev`: dev server at http://localhost:3000 (it also rewrites the Next.js block in `AGENTS.md`).
-- `npm run build`: production build, including the type check.
-- `npm run lint`: ESLint. One file: `npx eslint <path>`.
-- Planned with the test setup (not in `package.json` yet): `npm test` (Vitest), `npx vitest run <file> -t "<name>"` for one test, `npm run test:coverage`, `npm run test:e2e` (Playwright).
+- `npm run build`: production build, including the type check. `npm run typecheck` runs the type check alone.
+- `npm run lint`: ESLint. One file: `npx eslint <path>`. `npm run format:check` / `npm run format`: Prettier.
+- `npm test`: every Vitest project (`unit`, `ui`, `int`, `tooling`). `npm run test:unit` and `npm run test:int` run one; `npx vitest run <file> -t "<name>"` runs one test.
+- `npm run test:coverage`: Vitest with coverage. `npm run test:e2e`: Playwright.
+- `npm run db:migrate`: `prisma migrate dev`.
+
+Skills, sub-agents, hooks and permissions are described in `docs/claude-workflow.md`.
 
 ## Non-negotiables
 

@@ -81,3 +81,23 @@ model VerificationToken {
 
   @@id([identifier, token])
 }
+
+enum AuditEventType {
+  read
+  suggestion
+  decision
+  write
+}
+
+// Append-only: the app creates and reads these rows, never updates or deletes them.
+model AuditEvent {
+  id        String         @id @default(cuid())
+  // Plain string for now; a relation to User.id is tracked in #55.
+  ownerId   String
+  type      AuditEventType
+  // Source, time range and IDs only; never calendar text.
+  summary   Json
+  createdAt DateTime       @default(now())
+
+  @@index([ownerId, createdAt])
+}
