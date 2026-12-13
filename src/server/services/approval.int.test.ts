@@ -1,6 +1,7 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { seedUsers } from "../../../test/seed-users";
 import { db } from "@/server/db";
+import { append, list } from "@/server/services/audit";
 import { setCalendarSourceChoice } from "@/server/services/calendar-settings";
 import {
   ApprovalError,
@@ -9,6 +10,12 @@ import {
   listQueue,
   rejectSuggestion,
 } from "./approval";
+
+// append runs for real unless a test makes it fail.
+vi.mock("@/server/services/audit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/services/audit")>();
+  return { ...actual, append: vi.fn(actual.append) };
+});
 
 const ALICE = "owner-alice";
 const BOB = "owner-bob";
@@ -237,4 +244,55 @@ describe("approveSuggestion: re-checks the slot against current busy times first
     expect(await rejectSuggestion(ALICE, item.id, NOW)).toEqual({ status: "rejected" });
     expect(await db.auditEvent.count({ where: { type: "read" } })).toBe(0);
   });
+});
+
+describe("every approve, reject or conflict appends a decision audit row in the same transaction", () => {
+  const decisions = async () =>
+    (await list(ALICE, { type: "decision" })).map((event) => event.summary);
+
+  it.each([
+    ["approve", "approved", "2026-12-14T13:00:00", "2026-12-14T14:00:00"],
+    ["reject", "rejected", "2026-12-14T13:00:00", "2026-12-14T14:00:00"],
+    ["approve", "conflict", "2026-12-14T13:30:00", "2026-12-14T14:30:00"],
+  ] as const)(
+    "%s ending as %s appends one decision row with the suggestion ID",
+    async (action, decision, start, end) => {
+      const thesis = await goal(ALICE, "Thesis draft");
+      const item = await suggestion(ALICE, thesis.id, start, end);
+
+      await (action === "approve" ? approveSuggestion : rejectSuggestion)(ALICE, item.id, NOW);
+
+      expect(await decisions()).toEqual([{ suggestionId: item.id, decision }]);
+      expect(await list(BOB)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["approving a free slot", "approve", "2026-12-14T13:00:00", "2026-12-14T14:00:00"],
+    ["rejecting", "reject", "2026-12-14T13:00:00", "2026-12-14T14:00:00"],
+    ["approving a busy slot", "approve", "2026-12-14T13:30:00", "2026-12-14T14:30:00"],
+  ] as const)(
+    "if the decision row can't be written, %s leaves the item pending",
+    async (_, action, start, end) => {
+      const thesis = await goal(ALICE, "Thesis draft");
+      const item = await suggestion(ALICE, thesis.id, start, end);
+      const real = vi.mocked(append).getMockImplementation()!;
+      vi.mocked(append).mockImplementation(async (tx, owner, input) => {
+        // The calendar read is audited normally; the decision row fails.
+        if (input.type === "decision") throw new Error("audit down");
+        return real(tx, owner, input);
+      });
+
+      try {
+        await expect(
+          (action === "approve" ? approveSuggestion : rejectSuggestion)(ALICE, item.id, NOW),
+        ).rejects.toThrow("audit down");
+      } finally {
+        vi.mocked(append).mockImplementation(real);
+      }
+
+      expect(await stored(item.id)).toEqual({ status: "pending", transitions: [] });
+      expect(await decisions()).toEqual([]);
+    },
+  );
 });
