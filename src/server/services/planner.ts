@@ -4,6 +4,7 @@ import { overlapsBusy, type TimeRange } from "@/lib/approval/queue";
 import { deterministicPlanner, type PlannedBlock, type Planner } from "@/lib/planner/planner";
 import { plannedBlockSchema, checkSuggestionAgainstGoals } from "@/lib/schemas/suggestion";
 import { DEMO_TIME_ZONE } from "@/server/calendar/demo";
+import { CalendarReconnectError } from "@/server/calendar/source";
 import { readCalendarBusy } from "@/server/calendar/sources";
 import { db } from "@/server/db";
 import { append } from "@/server/services/audit";
@@ -56,7 +57,16 @@ export async function planWeek(
 
   const window: TimeRange = { start: now, end: new Date(now.getTime() + PLANNING_DAYS * DAY_MS) };
   const goals = await listGoals(owner);
-  const busy = await readCalendarBusy(source, owner, window, now);
+  let busy: TimeRange[];
+  try {
+    busy = await readCalendarBusy(source, owner, window, now);
+  } catch (error) {
+    // The source has no current busy times for the week (an uploaded calendar
+    // with nothing imported, or an import that ends too soon): ask the user to
+    // reconnect rather than plan from missing data (US-2).
+    if (error instanceof CalendarReconnectError) return { status: "not_connected" };
+    throw error;
+  }
   const pending: TimeRange[] = await db.suggestion.findMany({
     where: {
       ownerId: owner,
