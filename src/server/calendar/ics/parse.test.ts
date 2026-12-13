@@ -154,6 +154,27 @@ describe("parseIcsBusy: events become busy ranges (#28)", () => {
     expect(busy).toHaveLength(1);
   });
 
+  // #28 criterion 4, decided Dec 13: only start and end are ever stored or
+  // shown, so text fields aren't checked for HTML, which calendar apps may put
+  // in descriptions. Such a file is read like any other.
+  it("reads an event whose text fields hold script or HTML like any other, returning only its times", () => {
+    const busy = parseIcsBusy(
+      calendar(
+        vevent(
+          "DTSTART:20261215T170000Z",
+          "DTEND:20261215T180000Z",
+          "SUMMARY:<script>alert('calendar text')</script>",
+          'DESCRIPTION:<b>Agenda</b><a href="javascript:alert(1)">link</a>',
+          'LOCATION:<iframe src="https://example.com"></iframe>',
+          "X-ALT-DESC;FMTTYPE=text/html:<html><body><img src=x onerror=alert(1)></body></html>",
+        ),
+      ),
+      WINDOW,
+    );
+    expect(iso(busy)).toEqual([["2026-12-15T17:00:00.000Z", "2026-12-15T18:00:00.000Z"]]);
+    expect(Object.keys(busy[0]).sort()).toEqual(["end", "start"]);
+  });
+
   it("ignores components other than VEVENT", () => {
     const todo = [
       "BEGIN:VTODO",

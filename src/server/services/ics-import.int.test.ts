@@ -124,6 +124,29 @@ describe("importIcsCalendar: busy times from an uploaded .ics file", () => {
     expect(stored).not.toContain("Weekly standup");
   });
 
+  // #28 criterion 4, decided Dec 13: a file isn't rejected for HTML in its
+  // text fields, because that text is never stored or shown.
+  it("imports a file whose text fields hold script or HTML, storing only its times", async () => {
+    const html = calendar(
+      "BEGIN:VEVENT",
+      "UID:html@test",
+      "DTSTAMP:20261201T000000Z",
+      "DTSTART:20261215T170000Z",
+      "DTEND:20261215T180000Z",
+      "SUMMARY:<script>alert('calendar text')</script>",
+      'DESCRIPTION:<b>Agenda</b><a href="javascript:alert(1)">link</a>',
+      "X-ALT-DESC;FMTTYPE=text/html:<html><body><img src=x onerror=alert(1)></body></html>",
+      "END:VEVENT",
+    );
+
+    expect((await importIcsCalendar(ALICE, icsFile(html), NOW)).events).toBe(1);
+    expect(await storedBusy(ALICE)).toEqual([ALICE_BUSY[0]]);
+    const stored = await everythingStored();
+    for (const fragment of ["<script", "alert(", "<b>", "javascript:", "onerror", "<html>"]) {
+      expect(stored).not.toContain(fragment);
+    }
+  });
+
   it("selects the uploaded calendar as the owner's calendar source", async () => {
     await setCalendarSourceChoice(ALICE, { source: "demo" });
 
