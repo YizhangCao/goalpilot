@@ -2,7 +2,13 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { seedUsers } from "../../../test/seed-users";
 import { db } from "@/server/db";
 import { setCalendarSourceChoice } from "@/server/services/calendar-settings";
-import { ApprovalError, approveSuggestion, listQueue, rejectSuggestion } from "./approval";
+import {
+  ApprovalError,
+  approveSuggestion,
+  CalendarNotConnectedError,
+  listQueue,
+  rejectSuggestion,
+} from "./approval";
 
 const ALICE = "owner-alice";
 const BOB = "owner-bob";
@@ -181,4 +187,54 @@ describe("approveSuggestion and rejectSuggestion: re-check the owner and the pen
       expect(await stored(item.id)).toEqual({ status, transitions: [] });
     },
   );
+});
+
+describe("approveSuggestion: re-checks the slot against current busy times first", () => {
+  it("marks the item conflict, not approved, when the slot now overlaps a busy time", async () => {
+    const thesis = await goal(ALICE, "Thesis draft");
+    // Overlaps Monday's 14:00–15:00 demo meeting.
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:30:00", "2026-12-14T14:30:00");
+
+    expect(await approveSuggestion(ALICE, item.id, NOW)).toEqual({ status: "conflict" });
+
+    expect(await stored(item.id)).toEqual({
+      status: "conflict",
+      transitions: [{ from: "pending", to: "conflict", actorId: ALICE, at: NOW.toISOString() }],
+    });
+  });
+
+  it("reads the slot's range from the owner's calendar source through the audited path", async () => {
+    const thesis = await goal(ALICE, "Thesis draft");
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:00:00", "2026-12-14T14:00:00");
+
+    await approveSuggestion(ALICE, item.id, NOW);
+
+    const reads = await db.auditEvent.findMany({ where: { ownerId: ALICE, type: "read" } });
+    expect(reads.map((r) => r.summary)).toEqual([
+      {
+        source: "demo",
+        range: { start: item.start.toISOString(), end: item.end.toISOString() },
+      },
+    ]);
+  });
+
+  it("fails closed with no calendar source: the item stays pending and nothing is read", async () => {
+    await setCalendarSourceChoice(ALICE, { source: "none" });
+    const thesis = await goal(ALICE, "Thesis draft");
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:00:00", "2026-12-14T14:00:00");
+
+    await expect(approveSuggestion(ALICE, item.id, NOW)).rejects.toThrow(CalendarNotConnectedError);
+
+    expect(await stored(item.id)).toEqual({ status: "pending", transitions: [] });
+    expect(await db.auditEvent.count({ where: { type: "read" } })).toBe(0);
+  });
+
+  it("reject needs no calendar: it works with no source and reads nothing", async () => {
+    await setCalendarSourceChoice(ALICE, { source: "none" });
+    const thesis = await goal(ALICE, "Thesis draft");
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:30:00", "2026-12-14T14:30:00");
+
+    expect(await rejectSuggestion(ALICE, item.id, NOW)).toEqual({ status: "rejected" });
+    expect(await db.auditEvent.count({ where: { type: "read" } })).toBe(0);
+  });
 });

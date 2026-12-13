@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { seedUsers } from "../../../test/seed-users";
 import { db } from "@/server/db";
 import { UnauthorizedError } from "@/server/errors";
+import { approveSuggestion } from "@/server/services/approval";
 import { setCalendarSourceChoice } from "@/server/services/calendar-settings";
 import { approveSuggestionAction, rejectSuggestionAction } from "./actions";
 
@@ -20,10 +21,19 @@ vi.mock("@/server/auth", async () => {
   };
 });
 
-/** A pending suggestion a month out, at 03:00 UTC (19:00 the evening before in the demo zone). */
+// approveSuggestion runs for real unless a test replaces its result.
+vi.mock("@/server/services/approval", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/services/approval")>();
+  return { ...actual, approveSuggestion: vi.fn(actual.approveSuggestion) };
+});
+
+/**
+ * A pending suggestion a month out, 11:00–12:00 UTC: 03:00 or 04:00 in the demo
+ * zone, where the demo calendar is never busy, so approving it never conflicts.
+ */
 async function pendingFor(ownerId: string) {
   const day = new Date(Date.now() + 30 * 86_400_000);
-  day.setUTCHours(3, 0, 0, 0);
+  day.setUTCHours(11, 0, 0, 0);
   const goal = await db.goal.create({
     data: { ownerId, title: "Thesis", targetDate: new Date(day.getTime() + 7 * 86_400_000) },
   });
@@ -98,6 +108,24 @@ describe("approve and reject server actions", () => {
     for (const input of ["", "not-an-id", 42, { id: "x" }, null]) {
       expect(await action(input as never)).toEqual({ status: "error", message: GENERIC_ERROR });
     }
+  });
+
+  it("approve says the slot was no longer free when the service marked it conflicting", async () => {
+    const item = await pendingFor(BOB);
+    vi.mocked(approveSuggestion).mockResolvedValueOnce({ status: "conflict" });
+
+    expect(await approveSuggestionAction(item.id)).toEqual({ status: "conflict" });
+  });
+
+  it("approve asks for a calendar source when none is chosen, and leaves the item pending", async () => {
+    const item = await pendingFor(BOB);
+    await setCalendarSourceChoice(BOB, { source: "none" });
+
+    expect(await approveSuggestionAction(item.id)).toEqual({
+      status: "error",
+      message: "Choose a calendar source in Settings first, so the time can be checked.",
+    });
+    expect(await statusOf(item.id)).toBe("pending");
   });
 
   it.each([
