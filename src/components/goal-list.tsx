@@ -3,15 +3,29 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { GoalForm, NEW_GOAL_TITLE_ID } from "./goal-form";
-import { formatTargetDate, STATUS_LABELS, type GoalView } from "./goal-view";
+import {
+  formatCommentDate,
+  formatTargetDate,
+  STATUS_LABELS,
+  type GoalCommentView,
+  type GoalView,
+} from "./goal-view";
 
 type GoalItemProps = {
   goal: GoalView;
+  comments: GoalCommentView[];
   registerEditButton: (id: string, button: HTMLButtonElement | null) => void;
   onDeleted: (id: string) => void;
 };
 
-export function GoalList({ goals }: { goals: GoalView[] }) {
+export function GoalList({
+  goals,
+  comments = {},
+}: {
+  goals: GoalView[];
+  /** Coach comments by goal ID, oldest first (#30). */
+  comments?: Record<string, GoalCommentView[]>;
+}) {
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
 
   function registerEditButton(id: string, button: HTMLButtonElement | null) {
@@ -34,6 +48,7 @@ export function GoalList({ goals }: { goals: GoalView[] }) {
         <GoalItem
           key={goal.id}
           goal={goal}
+          comments={comments[goal.id] ?? []}
           registerEditButton={registerEditButton}
           onDeleted={onDeleted}
         />
@@ -42,7 +57,7 @@ export function GoalList({ goals }: { goals: GoalView[] }) {
   );
 }
 
-function GoalItem({ goal, registerEditButton, onDeleted }: GoalItemProps) {
+function GoalItem({ goal, comments, registerEditButton, onDeleted }: GoalItemProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +149,18 @@ function GoalItem({ goal, registerEditButton, onDeleted }: GoalItemProps) {
         <p role="alert" className="mt-2 text-sm text-red-600">
           {error}
         </p>
+      )}
+      {comments.length > 0 && (
+        <ul aria-label={`Comments on ${goal.title}`} className="mt-3 flex flex-col gap-2">
+          {comments.map((comment) => (
+            <li key={comment.id} className="rounded-md bg-zinc-50 px-3 py-2 dark:bg-zinc-900">
+              <p className="text-sm break-words whitespace-pre-line">{comment.body}</p>
+              <p className="mt-1 text-xs text-zinc-500">
+                {comment.authorName} · {formatCommentDate(comment.createdAt)}
+              </p>
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   );
