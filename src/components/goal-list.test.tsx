@@ -65,7 +65,9 @@ describe("GoalList", () => {
 
         const button = screen.getByRole("button", { name: `${action} Finish thesis` });
         expect(button.hasAttribute("aria-label")).toBe(false);
-        expect(button.firstChild?.textContent).toBe(action);
+        // The label's trailing space separates it from the hidden title in the name;
+        // browsers collapse it, so the visible text is the label alone.
+        expect(button.firstChild?.textContent?.trim()).toBe(action);
         expect(within(button).getByText("Finish thesis")).toHaveClass("sr-only");
       },
     );
