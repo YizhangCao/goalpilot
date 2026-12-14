@@ -10,7 +10,20 @@ Team: Yizhang Cao, Yikang Liu. Requirements are in the [PRD](docs/PRD.md).
 
 ## Production
 
-The production URL is listed under [Deploy](#deploy).
+https://goalpilot-cs-6983.vercel.app (how it deploys: [Deploy](#deploy)).
+
+## What works today
+
+The core V1 flow is on `main` and in production:
+
+1. **Sign in with Google** (`openid email profile` only; no calendar scope yet).
+2. **Goals** on `/goals`: create, edit, update progress and delete goals with a target date, sorted by target date.
+3. **Calendar source** on `/settings`: the built-in demo calendar, or Not connected. The planner reads only busy time ranges from it.
+4. **Plan my week** on `/goals`: the deterministic planner proposes time blocks for the next 7 days and saves them as pending suggestions. Goals with no free time before their deadline are listed instead.
+5. **Approval queue** on `/queue`: approve or reject each suggestion. Approving re-checks the slot against the calendar, and a slot that is no longer free is marked as a conflict. In V1, approval records the decision and writes nothing to a calendar.
+6. **Audit log** on `/audit`: every calendar read, suggestion and decision, newest first, filterable by type. It can't be edited or deleted.
+
+In progress, not on `main` yet: coach access and coach comments (PRs #63 and #67), and uploading an `.ics` file as a calendar source (PR #70). Read-only Google Calendar (#33), calendar writes after approval and the daily brief come later (V2).
 
 ## Architecture
 
@@ -29,7 +42,7 @@ flowchart TB
     cron["Vercel Cron<br/>daily brief (V2)"]
   end
 
-  calendar["Calendar source (demo calendar now;<br/>Google Calendar read-only later, #33)"]
+  calendar["Calendar source: demo calendar now;<br/>ICS upload (#28) and Google Calendar<br/>read-only (#33) later"]
   neon[("Neon PostgreSQL<br/>via Prisma")]
 
   browser --> app
@@ -41,9 +54,10 @@ flowchart TB
   planner -- "proposed blocks (plain data)" --> plannerService
   plannerService -- "saves as pending only" --> queue
   browser -- "approve / reject (server action)" --> queue
+  queue -- "re-checks the slot before approving" --> calendar
   queue -. "V2: create the event after approval" .-> calendar
   plannerService -- "read, suggestion" --> audit
-  queue -- "decision, write" --> audit
+  queue -- "read, decision, write" --> audit
   services --> neon
   queue --> neon
   audit --> neon
@@ -62,7 +76,7 @@ See [`docs/architecture.md`](docs/architecture.md) for the full design and its d
 You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.tech)).
 
 1. Install dependencies: `npm ci`. The `postinstall` step runs `prisma generate`.
-2. Create `.env.local` with the variables listed in the env var table below. Real values live only in local, gitignored files. Never commit them.
+2. Create `.env.local` with the variables listed in [`.env.example`](.env.example) (names only) and in the table below. Real values live only in local, gitignored files. Never commit them.
 3. Apply the migrations: `npm run db:migrate`.
 4. Start the dev server: `npm run dev`, then open http://localhost:3000.
 
@@ -79,7 +93,7 @@ You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.te
 ### Commands
 
 - `npm run db:migrate`: create and apply a migration (`prisma migrate dev`, development only; production uses `prisma migrate deploy`, see [Deploy](#deploy))
-- `npm test`: all Vitest projects (`unit`, `ui`, `int`); `npm run test:coverage` enforces 70% lines and branches
+- `npm test`: all Vitest projects (`unit`, `ui`, `int`, `tooling`); `npm run test:coverage` enforces 70% lines and branches
 - `npm run test:e2e`: Playwright against `next dev` on port 3100, pointed at the test database
 - `npm run format`: format the repo with Prettier
 
