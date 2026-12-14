@@ -25,7 +25,39 @@ model Goal {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
+  suggestions Suggestion[]
+
   @@index([ownerId, targetDate])
+}
+
+// Keep in step with SuggestionStatus in src/lib/approval/queue.ts.
+enum SuggestionStatus {
+  pending
+  approved
+  rejected
+  executed
+  conflict
+}
+
+// A time block the planner proposed. The planner service saves it only as
+// pending; status moves forward only through the approval queue.
+model Suggestion {
+  id          String           @id @default(cuid())
+  ownerId     String
+  owner       User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  goalId      String
+  goal        Goal             @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  start       DateTime
+  end         DateTime
+  // Built from a template, never from calendar text.
+  reason      String
+  status      SuggestionStatus @default(pending)
+  // { from, to, actorId, at }[] in the order they happened (src/lib/approval/queue.ts).
+  transitions Json             @default("[]")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([ownerId, status, start])
 }
 
 // Auth.js Prisma adapter tables (#32). Google tokens on Account stay
@@ -40,9 +72,10 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts Account[]
-  sessions Session[]
-  goals    Goal[]
+  accounts    Account[]
+  sessions    Session[]
+  goals       Goal[]
+  suggestions Suggestion[]
 }
 
 model Account {
@@ -100,4 +133,17 @@ model AuditEvent {
   createdAt DateTime       @default(now())
 
   @@index([ownerId, createdAt])
+}
+
+// Keep in step with CALENDAR_SOURCE_IDS in src/server/calendar/source.ts.
+enum CalendarSourceKind {
+  demo
+}
+
+// The owner's chosen calendar source. No row means "Not connected".
+model CalendarSetting {
+  // Plain string for now; a relation to User.id (onDelete: Cascade) is tracked in #55.
+  ownerId   String             @id
+  source    CalendarSourceKind
+  updatedAt DateTime           @updatedAt
 }

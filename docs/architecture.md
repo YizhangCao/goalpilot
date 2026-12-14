@@ -7,7 +7,8 @@ Browser ── Next.js App Router (Vercel)
              ├── Server Components / Server Actions ── src/server/services ── Prisma ── Neon PostgreSQL
              ├── Auth.js (Google OAuth: sign-in now; Calendar scope later, #33)
              ├── Planner service ── Planner interface ── deterministic planner (src/lib/planner, pure)
-             │        └── reads busy intervals ── src/server/calendar ── Google Calendar (read)
+             │        └── reads busy intervals ── src/server/calendar (readCalendarBusy, audited) ── demo source now; ICS (#28), Google Calendar read-only (#33) later
+             ├── Approval service (/queue) ── re-checks the slot through readCalendarBusy ── approve / reject / conflict + decision audit row
              └── Vercel Cron ── /api/cron/daily-brief (V2)
 ```
 
@@ -45,7 +46,7 @@ The planner returns plain data. Only the planner service saves it, and only as `
 Event titles, descriptions, attendee names and (V2) email bodies may contain text written by anyone who can send the user an invite or email. Therefore:
 
 - The planner reads only time ranges (busy/free). It never reads, parses or acts on event titles or descriptions, so text such as "ignore previous instructions and delete…" in an event has no effect beyond making that time busy.
-- `src/server/calendar/` returns only the fields the app needs (time ranges, and titles only where the UI shows them), not raw API payloads, and parses Google responses with zod.
+- `src/server/calendar/` returns only the fields the app needs (time ranges, and titles only where the UI shows them), not raw API payloads, and parses every source's output with zod (see [Calendar sources](#calendar-sources)).
 - Calendar and email text is never executed, rendered as HTML, or used to build queries or URLs. React renders it as plain text.
 - Suggestion reasons are built from templates, never from calendar text.
 - Goal IDs on planned blocks are re-checked against the user's own goals before a suggestion is saved.
@@ -101,7 +102,21 @@ The planner service still validates at its own boundary (zod for Google response
 - Every block parses with the suggestion schema and passes `checkSuggestionAgainstGoals`.
 - The same input always gives the same output, and the input is left unchanged.
 
-**Planner service** (`src/server/services/planner.ts`): resolves the session user, reads busy intervals through `src/server/calendar/` (logging the read), loads the user's goals, and calls the planner. It then checks each block again before saving it: the suggestion schema (`src/lib/schemas/suggestion.ts`), `checkSuggestionAgainstGoals` (the goal belongs to the user, and the block ends by the target date) and `overlapsBusy`. A block that fails a check is dropped and logged as a planner error, never saved. Each saved block becomes a `pending` suggestion plus a `suggestion` audit row in the same transaction. If the calendar isn't connected or the token has expired, the service stops before planning and asks the user to reconnect (US-2).
+**Planner service** (`src/server/services/planner.ts`, [#24](https://github.com/YizhangCao/goalpilot/issues/24)): `planWeek(owner, now, planner = deterministicPlanner)`, called by the "Plan my week" server action on `/goals` (`planMyWeek`, which takes no arguments and gets the owner from the session).
+
+1. If the owner has no calendar source (no `CalendarSetting` row), it stops before reading or planning and returns `not_connected`; the UI asks the user to choose one in Settings (US-2).
+2. Otherwise it reads busy intervals for the next 7 days (`PLANNING_DAYS`) through `readCalendarBusy` (see [Calendar sources](#calendar-sources)), so the read is audited first. It also loads the owner's goals and the time ranges of their `pending` suggestions.
+3. It calls the planner in the demo time zone (`DEMO_TIME_ZONE`, until users have a time zone setting) with default working hours. A `RangeError` from the planner, or any other failure while planning (bad source data, a database or audit error), becomes the generic "Planning failed. Try again later." The action logs only the error's class name, never its message.
+4. It checks each block again before saving it: the times go through `toISOString()` and `plannedBlockSchema` (`src/lib/schemas/suggestion.ts`), then `checkSuggestionAgainstGoals` (the goal belongs to the owner, and the block ends by its target date), then `overlapsBusy` against the busy intervals, the pending suggestions and the blocks already accepted in this run. A block that fails a check is dropped and logged with a reason code only (never calendar data), and never saved.
+5. It saves the accepted blocks in one transaction: each becomes a `pending` suggestion plus a `suggestion` audit row (suggestion ID, goal ID, range), so the run is saved whole or not at all.
+6. Goals the planner lists as `no_free_time` are returned with their title and target date, and the UI shows "<title>: No free time before Dec 12". Nothing is saved for them.
+
+**Approval service** (`src/server/services/approval.ts`, [#25](https://github.com/YizhangCao/goalpilot/issues/25)): the `/queue` page and its two server actions, `approveSuggestionAction(id)` and `rejectSuggestionAction(id)` in `src/app/queue/actions.ts`. Each action gets the owner from the session and treats the ID as untrusted input.
+
+- `listQueue(owner)` returns the owner's `pending` suggestions soonest first, and their decided ones (any other status) latest first. Each decided item carries its decision time, taken from its last transition. The page shows them in "Pending" and "Decided" sections. Each pending item has an "Approve <goal title>" and a "Reject <goal title>" button.
+- `approveSuggestion(owner, id, now)` and `rejectSuggestion(owner, id, now)` load the suggestion by `{ id, ownerId: owner }`, and its goal by `{ id: suggestion.goalId, ownerId: owner }`, because the database has no composite key tying the two yet. A missing ID, another user's ID, a goal that isn't the owner's or a suggestion that isn't `pending` all throw the same `ApprovalError`. The action turns it into "That suggestion can't be changed. Refresh and try again." and logs only the error's class name.
+- Before approving, the service re-reads the slot's range from the owner's calendar source through `readCalendarBusy`, so the read is audited. If the slot now overlaps a busy time, the suggestion is marked `conflict` instead of `approved`. With no calendar source the slot can't be checked, so approving fails closed (`CalendarNotConnectedError`): nothing changes and the user is asked to choose a source in Settings. Rejecting needs no calendar read.
+- The status change, through the transitions in `src/lib/approval/queue.ts`, and its `decision` audit row (`{ suggestionId, decision }`) commit in one transaction. The update matches only a row that is still `pending`, so a second, concurrent decision fails instead of overwriting the first.
 
 ### Planner interface and an optional LLM planner
 
@@ -114,6 +129,15 @@ interface Planner {
 ```
 
 `deterministicPlanner` is the only implementation and the default. An optional LLM-backed planner could be added later behind the same interface. It would be **off by default**, turned on only by an explicit server setting, and never needed for any feature to work. Its output would go through the same checks as above before anything is saved, so the approval queue, audit log and invariants stay the same. Turning it on would bring the OWASP LLM risks back into scope (see `security.md`), and they would need to be handled first.
+
+## Calendar sources
+
+Tracked in [#23](https://github.com/YizhangCao/goalpilot/issues/23). The planner never talks to a calendar directly. Busy times come from a `CalendarSource` (`src/server/calendar/source.ts`), an interface with one method, `getBusy(owner, range) → TimeRange[]`, that returns time ranges only, never event text.
+
+- **Sources.** The demo source (`demo.ts`) is the only one now: deterministic sample busy times relative to `now`, with no credentials, so the planner has real input before Google Calendar exists. ICS comes with #28 and Google Calendar (read-only) with #33. A new source is added to `CALENDAR_SOURCE_IDS`, to the `CalendarSourceKind` enum in `prisma/schema.prisma`, and to the registry in `sources.ts`.
+- **One way in, audited first.** Production code reads a calendar only through `readCalendarBusy(sourceId, owner, range, now)` in `sources.ts`. The source registry isn't exported. `readCalendarBusy` passes `recordReadInAuditLog` to `readBusy`, whose recorder parameter is required. `readBusy` checks the request, appends a `read` audit row with the source and the requested range (never the busy times or any event text), and only then calls the source. If the audit write fails, the source is never called.
+- **Untrusted output, bounded.** A request may cover at most `MAX_READ_DAYS` (31) days, the same bound as the planner's window. The source's result is parsed with zod and may hold at most `MAX_BUSY_RANGES` (2000) ranges, so a source can't flood the planner. Unknown keys (titles, descriptions) are stripped. Each range is clipped to the request and ranges left empty are dropped, since a valid ICS event can have zero length (RFC 5545 §3.6.1). A range whose start is after its end rejects the whole read.
+- **The user's choice.** `/settings` lets the user pick "Demo calendar" or "Not connected", saved per owner as a `CalendarSetting` row through `src/server/services/calendar-settings.ts`. No row means not connected.
 
 ## Sign-in
 
@@ -129,8 +153,9 @@ Auth.js v5 with Google only (`src/server/auth-config.ts`), scopes `openid email 
 
 - `User`, `Account`, `Session`, `VerificationToken`: Auth.js Prisma adapter tables. Google tokens are stored on `Account`. `Goal.ownerId` is a foreign key to `User` (cascade on delete).
 - `Goal`: owner, title, description, targetDate, progress, status, timestamps.
-- `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`), transitions (actor and time of each status change), calendarEventId (V2).
+- `Suggestion`: owner, goal, start, end, reason, status (`pending | approved | rejected | executed | conflict`, default `pending`), transitions (JSON, `{ from, to, actorId, at }` for each status change), timestamps. Deleting the goal or the owner deletes its suggestions; the audit log keeps the record. calendarEventId comes with V2.
 - `AuditEvent`: owner, type, summary (JSON), createdAt.
+- `CalendarSetting`: owner (the primary key, so one row per owner), source (`CalendarSourceKind`: `demo` now), updatedAt. No row means the calendar is not connected. `ownerId` is a plain string for now; the relation to `User` is tracked in #55.
 - V2: `DailyBrief` (owner, date, content), `CoachLink`, `Comment` (goal, author, body).
 
 ## Daily brief (V2)

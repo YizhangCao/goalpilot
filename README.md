@@ -16,7 +16,7 @@ Real values live only in local, gitignored files. Never commit them.
 
 ### Commands
 
-- `npm run db:migrate`: create and apply a migration (`prisma migrate dev`)
+- `npm run db:migrate`: create and apply a migration (`prisma migrate dev`, development only; production uses `prisma migrate deploy`, see [Deploy](#deploy))
 - `npm test`: all Vitest projects (`unit`, `ui`, `int`); `npm run test:coverage` enforces 70% lines and branches
 - `npm run test:e2e`: Playwright against `next dev` on port 3100, pointed at the test database
 - `npm run format`: format the repo with Prettier
@@ -43,6 +43,32 @@ Gitleaks also runs locally as a git pre-commit hook on staged changes. `npm inst
 `.github/workflows/ai-review.yml` posts an automated C.L.E.A.R. review on every pull request with Google Gemini (`gemini-3.5-flash-lite`), on a free Google AI Studio key in the `GEMINI_API_KEY` repository secret. It never fails CI: on a rate limit, a model error, a diff over 500,000 characters or a missing key it posts "review skipped" instead. We use Gemini because it's free: `claude-code-action` needs a paid Anthropic key, and GitHub Models, the first plan, was retired on July 30, 2026. Details and the security design are in [`docs/claude-workflow.md`](docs/claude-workflow.md#ai-pr-review-in-ci).
 
 `package.json` overrides `effect` to 3.22.6 because Prisma pins a version with a high-severity advisory. Remove the override once Prisma ships a fix.
+
+### Deploy
+
+Vercel's Git integration deploys the app:
+
+- **Production:** every merge to `main` deploys to production, against the Neon production database.
+- **Preview:** every pull request gets a preview deploy.
+
+Vercel runs `npm run vercel-build` instead of `npm run build`. It runs `scripts/vercel-build.mjs`, then `next build`:
+
+- On a **production** build of a commit on `main` (`VERCEL_ENV=production` and `VERCEL_GIT_COMMIT_REF=main`) the script applies pending migrations with `prisma migrate deploy`. It uses `DATABASE_URL_UNPOOLED` when that's set, because migrations need a direct connection, and `DATABASE_URL` otherwise. If a migration fails, the build fails and the previous deploy stays live.
+- **Preview builds don't migrate.** A PR that adds tables or columns may have pages that error on its preview until it merges and production migrates.
+- **A production build from anywhere else fails.** A promoted preview from another branch, or `vercel --prod` from a laptop, stops with "Refusing a production build from ref …" and exits non-zero, so the previous deploy stays live. Production deploys go only through merges to `main`.
+- Production never runs `prisma migrate dev`.
+- **If a migration fails partway,** Prisma records it as failed and refuses later deploys until it's resolved. Check what it applied with `npx prisma migrate status`, then either undo those changes and run `npx prisma migrate resolve --rolled-back <migration>` (fix the migration in a new PR; the next merge applies it), or finish it by hand and run `npx prisma migrate resolve --applied <migration>`. Run these against the production branch's direct URL (`DATABASE_URL_UNPOOLED`), set only in that shell. See Prisma's [patching and hotfixing guide](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing).
+
+Environment variables are set in Vercel (Settings → Environment Variables), never in the repo:
+
+| Variable                                              | Production                                | Preview                                          |
+| ----------------------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
+| `DATABASE_URL`                                        | Neon **production** branch (pooled)       | A separate Neon branch, never the production one |
+| `DATABASE_URL_UNPOOLED`                               | Same production branch, direct connection | Optional; only used by production builds         |
+| `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Required                                  | Required                                         |
+| `E2E_TEST_AUTH`                                       | **Never set**                             | **Never set**                                    |
+
+`VERCEL_ENV` is set by Vercel itself. The Vercel Neon integration provides `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 
 ## Getting Started
 
@@ -72,9 +98,3 @@ To learn more about Next.js, take a look at the following resources:
 - [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

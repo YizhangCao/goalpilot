@@ -23,7 +23,9 @@ const calendarEventIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,1024}$/);
 export const auditEntrySchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("read"),
-    summary: z.strictObject({ source: z.literal("google_calendar"), range: rangeSchema }),
+    // Calendar sources the app can read: keep in step with CALENDAR_SOURCE_IDS
+    // in src/server/calendar/source.ts (plus Google Calendar, #33).
+    summary: z.strictObject({ source: z.enum(["google_calendar", "demo"]), range: rangeSchema }),
   }),
   z.strictObject({
     type: z.literal("suggestion"),
