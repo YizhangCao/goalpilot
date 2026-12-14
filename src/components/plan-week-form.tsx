@@ -10,7 +10,7 @@ export type PlanWeekState =
       status: "planned";
       saved: number;
       /** Goals with no free time before their target date (YYYY-MM-DD). */
-      noFreeTime: { title: string; targetDate: string }[];
+      noFreeTime: { goalId: string; title: string; targetDate: string }[];
     }
   | { status: "not_connected" }
   | { status: "error"; message: string };
@@ -59,7 +59,7 @@ export function PlanWeekForm({ action }: Props) {
           {state.noFreeTime.length > 0 && (
             <ul aria-label="Goals with no free time" className="list-disc pl-5 text-sm">
               {state.noFreeTime.map((goal) => (
-                <li key={`${goal.title}-${goal.targetDate}`}>
+                <li key={goal.goalId}>
                   {goal.title}: No free time before {formatDate(goal.targetDate)}
                 </li>
               ))}
