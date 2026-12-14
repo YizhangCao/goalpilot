@@ -26,7 +26,7 @@ Then, in each new folder:
 3. Start Claude Code **inside the worktree**: `cd /d/code/goalpilot-15 && claude`. The session's start folder decides which hooks, `$CLAUDE_PROJECT_DIR`, sub-agent guards and memory folder it uses.
 4. `/add-feature 15` (or `22`). The skill creates the branch from the current detached HEAD with `git switch -c`.
 
-`git worktree list` while both sessions ran (screenshots: `screenshots/2026-12-09-worktree-list.png`, `screenshots/2026-12-09-worktrees-parallel.png`):
+`git worktree list` while both sessions ran (screenshots: [worktree list](screenshots/2026-12-09-worktree-list.png), [both sessions side by side](screenshots/2026-12-09-worktrees-parallel.png)):
 
 ```
 D:/code/goalpilot     70f17a7 [feature/21-skill-review-pr-posts-clear-review]
@@ -96,7 +96,25 @@ Not shared, so each worktree needed its own: `node_modules`, the generated Prism
 
 ## Integration
 
-Both PRs target `main`. After #49 merged on Dec 10, a test merge of each branch into the new `main` (`git merge-tree --write-tree origin/main origin/<branch>`) was clean for both. Neither touches the other's files, so whichever merges second needs no conflict resolution.
+Both branches came back to `main` through ordinary PRs, each reviewed by Yikang with `/review-pr` and merged with a merge commit. Screenshots: [#53's body](screenshots/2026-12-09-pr53-body.png), [#53's checks](screenshots/2026-12-09-pr53-checks-green.png), [#54's body](screenshots/2026-12-09-pr54-body.png), [#54's checks](screenshots/2026-12-09-pr54-checks-green.png).
+
+After #49 merged on Dec 10, a test merge of each branch into the new `main` (`git merge-tree --write-tree origin/main origin/<branch>`) was clean for both. The pair never conflicted with each other. The conflict came from a third PR that merged first.
+
+The merges on Dec 12 (Pacific time), in order:
+
+| Time  | PR  | What happened                                                                                                                                                                                                                  |
+| ----- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 21:35 | #60 | Google sign-in (#32) merged. It added the Auth.js tables (`User`, `Account`, `Session`, `VerificationToken`) to `prisma/schema.prisma`, right after `Goal`, and replaced the `getCurrentOwnerId()` stub with the real session. |
+| 21:36 | #53 | The planner merged cleanly with no update from `main`. It touches only `src/lib/planner/`, the lockfile and the Decision 5 section of `docs/architecture.md`, none of which #60 changed (`bb4ead6`).                           |
+| 21:46 | #54 | `origin/main` merged into the audit-log branch (`2d7a9ba`). One textual conflict, below.                                                                                                                                       |
+| 22:26 | #54 | After three follow-up commits and a green CI, the audit log merged (`36d4907`).                                                                                                                                                |
+
+**The textual conflict: `prisma/schema.prisma`.** #22 had added `AuditEventType` and `AuditEvent` after `Goal`, the same place #60 added the Auth.js tables. We kept both sides: `main`'s Auth.js tables first, then the audit models. The `AuditEvent.ownerId` comment now points to #55, where its relation to `User` is tracked, instead of "until Auth.js lands". No migration was edited. #22's `20261209000000_add_audit_event` sorts before #60's `20261210100000_add_auth`. The two touch different tables, and `prisma migrate deploy` applies a pending migration even if a newer one has already run.
+
+**The conflicts git didn't see.** #60 changed how every page gets the signed-in user, so #22's code merged cleanly but no longer worked. Two things needed fixing, each test first, before #54 could merge:
+
+- The audit E2E spec still assumed the old stub. It now signs in through the E2E fixture (`6d90494`), with a check that `/audit` renders with no console errors (`159b802`).
+- With `cacheComponents` on, `/audit` read the session before opting into request time, and `next dev` failed with "encountered the unstable value `crypto.getRandomValues()` while prerendering". The page now awaits `connection()` first (`df8ec6d`). Later pages (`/coach/[userId]` in #63) hit the same problem, and `src/app/request-time-pages.test.ts` now checks every page that reads the session.
 
 ## What we'd do differently
 
@@ -105,3 +123,18 @@ Both PRs target `main`. After #49 merged on Dec 10, a test merge of each branch 
 - **Make the E2E port configurable** (`PORT` env var with 3100 as the default), so two worktrees can each run Playwright.
 - **Pair a pure-library issue with a database issue,** as we did. Two issues that both change `prisma/schema.prisma` or `package-lock.json` would conflict on merge even if their features are independent.
 - **Clean up Neon preview branches when a PR merges,** not when the limit is hit.
+- **Check for overlap with every open PR, not only the paired one.** We checked #15 against #22, but #54's only conflict came from #60. Before merging, run `git merge-tree` against current `main` with the other open PRs in mind, and expect `prisma/schema.prisma` to be the hot spot.
+- **After merging `main` in, run the full suite, E2E included, before calling a merge clean.** #54's schema conflict took minutes. The sign-in change (the E2E spec, the `connection()` fix) took three more commits, and only tests found it.
+- **Remove worktrees as soon as their PR merges.** `goalpilot-15` and `goalpilot-22` stayed on disk until Dec 14 (see below).
+
+## Cleanup
+
+On Dec 14, after #53 and #54 had merged, the stale worktrees were removed with `git worktree remove` (it refuses a folder with uncommitted changes) and `git worktree prune`:
+
+| Worktree               | State before removal                                                       | Removed                                         |
+| ---------------------- | -------------------------------------------------------------------------- | ----------------------------------------------- |
+| `D:/code/goalpilot-15` | Clean, detached at `2059247` (in `main`)                                   | Yes                                             |
+| `D:/code/goalpilot-22` | Clean, `feature/22-audit-log-append-only-auditevent` at `df8ec6d` (merged) | Yes                                             |
+| `D:/code/goalpilot-32` | Clean, `feature/32-google-sign-in-with-authjs` at `0598288` (merged)       | Unregistered; folder left (a file still in use) |
+
+The branches stay in the repository. Removing a worktree deletes only its folder. Git unregistered `goalpilot-32` but couldn't delete its folder, which still held ignored files (`node_modules/`, `.next/`) that another program had open. It no longer appears in `git worktree list`, and the folder can be deleted by hand once that program is closed.
