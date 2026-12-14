@@ -212,6 +212,48 @@ describe("planWeek: goals with no free time are listed, and nothing is saved for
   });
 });
 
+describe("planWeek: goals already in the queue aren't planned again (#71)", () => {
+  async function suggestionsInWindow(goalId: string) {
+    return db.suggestion.count({ where: { ownerId: ALICE, goalId, start: { gte: NOW } } });
+  }
+
+  it("running planWeek twice adds no suggestions for goals that already have pending ones in the window", async () => {
+    await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+    await goal(ALICE, "Essay", "2026-12-19T00:00:00Z");
+    expect(await planWeek(ALICE, NOW)).toMatchObject({ status: "planned" });
+    const afterFirstRun = await savedFor(ALICE);
+    expect(afterFirstRun.length).toBeGreaterThan(0);
+
+    expect(await planWeek(ALICE, NOW)).toEqual({ status: "planned", saved: 0, noFreeTime: [] });
+    expect(await savedFor(ALICE)).toEqual(afterFirstRun);
+  }, 30_000); // Two full planning runs against the test database.
+
+  it("a goal with no pending suggestion in the window is still planned on a later run", async () => {
+    const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+    await planWeek(ALICE, NOW);
+    const thesisBlocks = await suggestionsInWindow(thesis.id);
+    // Added after the first run: no suggestion at all.
+    const essay = await goal(ALICE, "Essay", "2026-12-19T00:00:00Z");
+    // Its only pending suggestion ended before the window starts.
+    const letter = await goal(ALICE, "Cover letter", "2026-12-20T00:00:00Z");
+    await db.suggestion.create({
+      data: {
+        ownerId: ALICE,
+        goalId: letter.id,
+        start: at("2026-12-13T09:00:00"),
+        end: at("2026-12-13T10:00:00"),
+        reason: "Pending suggestion from last week",
+      },
+    });
+
+    await planWeek(ALICE, NOW);
+
+    expect(await suggestionsInWindow(essay.id)).toBeGreaterThan(0);
+    expect(await suggestionsInWindow(letter.id)).toBeGreaterThan(0);
+    expect(await suggestionsInWindow(thesis.id)).toBe(thesisBlocks);
+  }, 30_000); // Two full planning runs against the test database.
+});
+
 describe("planWeek: each saved block becomes a pending suggestion plus a suggestion audit row in the same transaction", () => {
   async function twoBlocks() {
     const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
