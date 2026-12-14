@@ -11,14 +11,14 @@ Yikang owns #29, #30, #28, #10 and #31.
 - [x] 5. **[Dec 8] #27 setup:** worktrees `../goalpilot-15` and `../goalpilot-22` from main, `npm ci` in each; Yizhang copies `.env.local`.
 - [x] 6. **[Dec 8–9] #15 deterministic planner** with fast-check property tests. First red step by test-writer; #20 comment, tick criterion 3, close #20.
 - [x] 7. **[Dec 8–9] #22 audit log** (parallel worktree, #22's files only).
-- [ ] 8. **[Dec 9] Finish #27:** `docs/claude-workflow.md` section with real `git worktree list` and `git log --graph` excerpts; remove the worktrees.
-- [ ] 9. **[Dec 9] #23** calendar source interface and demo calendar.
-- [ ] 10. **[Dec 10] #24** save planner suggestions to the approval queue.
-- [ ] 11. **[Dec 10] #25** approval queue UI.
-- [ ] 12. **[Dec 11] #32** Auth.js Google sign-in (`proxy.ts`), test-only E2E sign-in that can't run in production; E2E sign in → goal → suggestion → approve → audit log. New variables: Claude lists the names; Yizhang edits `.env.example` by hand (the `Read(./.env.*)` deny rule stays, see #46).
+- [x] 8. **[Dec 9] Finish #27:** `docs/claude-workflow.md` section with real `git worktree list` and `git log --graph` excerpts; remove the worktrees. (Done in `docs/process/worktrees.md`, PR #57.)
+- [x] 9. **[Dec 9] #23** calendar source interface and demo calendar.
+- [x] 10. **[Dec 10] #24** save planner suggestions to the approval queue.
+- [x] 11. **[Dec 10] #25** approval queue UI.
+- [x] 12. **[Dec 11] #32** Auth.js Google sign-in (`proxy.ts`), test-only E2E sign-in that can't run in production; E2E sign in → goal → suggestion → approve → audit log. New variables: Claude lists the names; Yizhang edits `.env.example` by hand (the `Read(./.env.*)` deny rule stays, see #46).
 - [ ] 13. **[Dec 11] #26** production deploy on merge to main; URL in README, evidence in `docs/`.
 - [x] 14. **[Dec 12] #40** Gitleaks pre-commit hook; **#41** auto-memory and CLAUDE.md evolution section (placeholder for the `/memory` screenshot).
-- [ ] 15. **[Dec 12]** Sprint 2 retrospective with real numbers; short Sprint 3 (Dec 12–15) in `docs/process/sprint-3.md`.
+- [x] 15. **[Dec 12]** Sprint 2 retrospective with real numbers; short Sprint 3 (Dec 12–15) in `docs/process/sprint-3.md`.
 - [ ] 16. **[Dec 13] #42** README rewrite with a Mermaid architecture diagram; **#43** Stryker on `src/lib` (stretch).
-- [ ] 17. **[Dec 13]** Audit `main` against the rubric item by item, with evidence links; add anything missing here.
+- [x] 17. **[Dec 13]** Audit `main` against the rubric item by item, with evidence links; add anything missing here.
 - [ ] 18. **[Dec 14]** Blog post draft (`docs/blog/draft.md`) and a 5–10 minute video script with a shot list.
