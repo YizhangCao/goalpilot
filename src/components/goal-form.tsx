@@ -82,7 +82,7 @@ export function GoalForm(props: Props) {
 
   return (
     <form
-      aria-label={goal ? "Edit goal" : "New goal"}
+      aria-label={goal ? `Edit goal: ${goal.title}` : "New goal"}
       onSubmit={onSubmit}
       noValidate
       className="grid gap-3 sm:grid-cols-2"

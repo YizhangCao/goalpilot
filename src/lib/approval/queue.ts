@@ -77,7 +77,7 @@ export function execute(item: Suggestion, context: TransitionContext): Suggestio
   return transition(item, "executed", context);
 }
 
-/** Flags a pending suggestion whose slot is no longer free. Final: the agent proposes a new slot instead. */
+/** Flags a pending suggestion whose slot is no longer free. Final: the planner proposes a new slot instead. */
 export function markConflict(item: Suggestion, context: TransitionContext): Suggestion {
   return transition(item, "conflict", context);
 }
