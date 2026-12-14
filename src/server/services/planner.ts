@@ -57,19 +57,23 @@ export async function planWeek(
   const window: TimeRange = { start: now, end: new Date(now.getTime() + PLANNING_DAYS * DAY_MS) };
   const goals = await listGoals(owner);
   const busy = await readCalendarBusy(source, owner, window, now);
-  const pendingRows = await db.suggestion.findMany({
+  // Pending and approved suggestions both hold their slot, so neither is
+  // suggested again (#71).
+  const queuedRows = await db.suggestion.findMany({
     where: {
       ownerId: owner,
-      status: "pending",
+      status: { in: ["pending", "approved"] },
       end: { gt: window.start },
       start: { lt: window.end },
     },
-    select: { goalId: true, start: true, end: true },
+    select: { goalId: true, start: true, end: true, status: true },
   });
-  const pending: TimeRange[] = pendingRows.map(({ start, end }) => ({ start, end }));
+  const pending: TimeRange[] = queuedRows.map(({ start, end }) => ({ start, end }));
   // A goal already waiting in the queue isn't planned again: its need comes
   // from progress alone, so a second run would queue its effort twice (#71).
-  const queuedGoalIds = new Set(pendingRows.map((row) => row.goalId));
+  const queuedGoalIds = new Set(
+    queuedRows.filter((row) => row.status === "pending").map((row) => row.goalId),
+  );
   const goalsToPlan = goals.filter((goal) => !queuedGoalIds.has(goal.id));
 
   let blocks: PlannedBlock[];
