@@ -57,15 +57,20 @@ export async function planWeek(
   const window: TimeRange = { start: now, end: new Date(now.getTime() + PLANNING_DAYS * DAY_MS) };
   const goals = await listGoals(owner);
   const busy = await readCalendarBusy(source, owner, window, now);
-  const pending: TimeRange[] = await db.suggestion.findMany({
+  const pendingRows = await db.suggestion.findMany({
     where: {
       ownerId: owner,
       status: "pending",
       end: { gt: window.start },
       start: { lt: window.end },
     },
-    select: { start: true, end: true },
+    select: { goalId: true, start: true, end: true },
   });
+  const pending: TimeRange[] = pendingRows.map(({ start, end }) => ({ start, end }));
+  // A goal already waiting in the queue isn't planned again: its need comes
+  // from progress alone, so a second run would queue its effort twice (#71).
+  const queuedGoalIds = new Set(pendingRows.map((row) => row.goalId));
+  const goalsToPlan = goals.filter((goal) => !queuedGoalIds.has(goal.id));
 
   let blocks: PlannedBlock[];
   let unplaced: { goalId: string }[];
@@ -76,7 +81,7 @@ export async function planWeek(
       timeZone: PLANNING_TIME_ZONE,
       busy,
       pending,
-      goals: goals.map((goal) => ({
+      goals: goalsToPlan.map((goal) => ({
         id: goal.id,
         targetDate: goal.targetDate,
         progress: goal.progress,
