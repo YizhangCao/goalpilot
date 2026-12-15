@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 import { IcsImportError } from "@/server/calendar/ics/errors";
+import { MAX_ICS_INTERVALS, parseIcsBusy } from "@/server/calendar/ics/parse";
 import { MAX_ICS_BYTES } from "@/server/calendar/ics/upload";
 import { db } from "@/server/db";
 import { list } from "@/server/services/audit";
@@ -8,6 +10,12 @@ import {
   setCalendarSourceChoice,
 } from "@/server/services/calendar-settings";
 import { getIcsImport, importIcsCalendar } from "./ics-import";
+
+// parseIcsBusy runs for real unless a test replaces its result.
+vi.mock("@/server/calendar/ics/parse", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/calendar/ics/parse")>();
+  return { ...actual, parseIcsBusy: vi.fn(actual.parseIcsBusy) };
+});
 
 const ALICE = "owner-alice";
 const BOB = "owner-bob";
@@ -219,6 +227,30 @@ describe("importIcsCalendar: a rejected file changes nothing", () => {
     await expect(importIcsCalendar(ALICE, file, NOW)).rejects.toThrow(IcsImportError);
     expect(text).not.toHaveBeenCalled();
   });
+
+  const minutes = (count: number) => new Date(LATER.getTime() + count * 60 * 1000);
+  it.each([
+    ["a range that ends before it starts", [{ start: minutes(60), end: minutes(0) }]],
+    ["a range with an invalid date", [{ start: new Date(Number.NaN), end: minutes(60) }]],
+    [
+      "more ranges than one import may hold",
+      Array.from({ length: MAX_ICS_INTERVALS + 1 }, (_, index) => ({
+        start: minutes(index * 2),
+        end: minutes(index * 2 + 1),
+      })),
+    ],
+  ])(
+    "checks the parser's ranges with zod before saving: %s stores nothing",
+    async (_case, ranges) => {
+      await importIcsCalendar(ALICE, icsFile(BOB_ICS), NOW);
+      await setCalendarSourceChoice(ALICE, { source: "demo" });
+      const before = await everythingStored();
+      vi.mocked(parseIcsBusy).mockReturnValueOnce(ranges);
+
+      await expect(importIcsCalendar(ALICE, icsFile(ALICE_ICS), LATER)).rejects.toThrow(ZodError);
+      expect(await everythingStored()).toBe(before);
+    },
+  );
 
   it("rejects an empty owner before reading anything", async () => {
     await expect(importIcsCalendar("", icsFile(ALICE_ICS), NOW)).rejects.toThrow();
