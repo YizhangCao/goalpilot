@@ -85,13 +85,25 @@ Outside Claude Code, a [Gitleaks pre-commit hook](https://github.com/YizhangCao/
 
 **Write limits where the tools enforce them.** A rule said in chat lasts one session. A rule in a hook, a skill or CI applies to every session and every teammate: no reading `.env` files, no force pushes, no test changed in the commit that makes it pass. When a rule mattered, we moved it out of chat and into one of those.
 
-## Yikang's section
+## Coach access, calendar uploads and reviews (Yikang)
 
-_To be written by Yikang. Prompts:_
+### Coach access lives in the data layer
 
-- _Coach role ([#63](https://github.com/YizhangCao/goalpilot/pull/63), [#67](https://github.com/YizhangCao/goalpilot/pull/67)): how coach access is enforced in the data layer, and what the reviews changed._
-- _ICS import ([#70](https://github.com/YizhangCao/goalpilot/pull/70)): treating an uploaded calendar file as untrusted input, and bounding recurrence expansion._
-- _Reviewing with `/review-pr`: one finding you caught, and what reviewing AI-written code was like._
+A coach is someone you invite, like an advisor, to follow your goals. A coach sees goal titles, dates and progress, and nothing else: no calendar, no queue, no audit log. Hiding links in the UI would prove nothing, so in [#63](https://github.com/YizhangCao/goalpilot/pull/63) the rule lives in one server module. It exports two read functions, reads only the goal and coach-link tables, and selects goal fields through an allow list, so a goal's description never reaches a coach. Every read re-checks for an active link, so revoking takes effect on the next request. Invite links are one-time: only a hash of the token is stored, and accepting is one conditional update, so two people using the same link at once can't both win.
+
+My first proof was structural: a test that reads that module and fails if it gains an export, an import or a table. Yizhang's review asked for the other half: give a user a pending suggestion, an audit row and a calendar setting, then call the real services as her coach. That test passed on the first run, because every service already scopes by the caller's own ID, so I removed each scope by hand to watch it fail. The structural test shows what the coach module can reach; the behavioral one shows the rest of the app gives a coach nothing. Comments ([#67](https://github.com/YizhangCao/goalpilot/pull/67)) follow the same rule.
+
+### An uploaded calendar is untrusted input
+
+In [#70](https://github.com/YizhangCao/goalpilot/pull/70) you export a calendar from any app and upload the `.ics` file. Only start and end times are kept. The parser's warnings quote the file, so parsing runs with the console silenced and any warning rejects the file. We picked node-ical over ical.js partly because ical.js registers a file's time zones in a process-wide table, so on a shared server one user's file could change how the next user's file parses.
+
+Bounding recurring events took two tries. I had limits per event and on the busy times kept, and Yizhang's review pointed out there was no total: thousands of rules that keep nothing would never trip either. Before picking numbers I measured. His example was cheap (7,000 rules in about 175 ms), because node-ical skips months that can't match. But one rule that repeats every second of the day costs about 0.4 seconds before node-ical's own cap rejects it. So the fix is a cap of 5,000 events, checked before anything expands, and a 2-second budget checked between events. The test hands the parser its own clock, so it doesn't depend on the machine's speed.
+
+The same feature taught me to test at the boundary, not near it. My E2E test for the 1 MB limit passed before I had raised Next.js's 1 MB request limit for server actions, because the test file left 1 KB of room. A file of exactly 1 MB failed with "Body exceeded 1 MB limit".
+
+### Reviewing code written by AI
+
+Most of our code was written by Claude Code, and it was consistent and well tested. The bugs I found weren't in the code that was there but in questions nobody had asked: what happens on the second run, at a thousand times the size, or as another user? My review of #68 is the "Plan my week twice" bug above. Being reviewed taught me the same thing from the other side. Yizhang's reviews found the missing total bound in #70, and a sentence in my own PR description about the lockfile that the diff didn't support. A PR description makes claims too, so check them against the diff like code.
 
 ## Wrapping up
 
