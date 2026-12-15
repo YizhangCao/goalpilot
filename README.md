@@ -22,8 +22,9 @@ The core V1 flow is on `main` and in production:
 4. **Plan my week** on `/goals`: the deterministic planner proposes time blocks for the next 7 days and saves them as pending suggestions. Goals with no free time before their deadline are listed instead.
 5. **Approval queue** on `/queue`: approve or reject each suggestion. Approving re-checks the slot against the calendar, and a slot that is no longer free is marked as a conflict. In V1, approval records the decision and writes nothing to a calendar.
 6. **Audit log** on `/audit`: every calendar read, suggestion and decision, newest first, filterable by type. It can't be edited or deleted.
+7. **Coach access** on `/coaching`: invite a coach with a one-time link (valid for 7 days; no email is sent) and revoke access at any time. An active coach sees your goal titles, target dates and progress on `/coach`, read-only. Coaches never see your calendar, suggestions or audit log, and this is enforced in the data layer.
 
-In progress, not on `main` yet: coach access and coach comments (PRs #63 and #67). Read-only Google Calendar (#33), calendar writes after approval and the daily brief come later (V2).
+Coming later (V2): read-only Google Calendar (#33), calendar writes after approval and the daily brief.
 
 ## Architecture
 
