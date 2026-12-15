@@ -1,10 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GoalPilot
 
-## GoalPilot setup
+**A goal planner that plans with you, not for you.**
+
+GoalPilot is for grad students, job seekers and early-career professionals juggling several deadlines at once. You set goals with a target date and progress. GoalPilot reads only the busy times on your calendar, finds free slots before each goal's deadline, and proposes time blocks, nearest deadline and most remaining work first. Every proposal waits in an approval queue: nothing changes until you approve it, and every read, suggestion and decision is written to an audit log you can see.
+
+The planner is deterministic. The app calls no language model at runtime, so the same calendar, goals and time always give the same suggestions.
+
+Team: Yizhang Cao, Yikang Liu. Requirements are in the [PRD](docs/PRD.md).
+
+## Production
+
+https://goalpilot-cs-6983.vercel.app (how it deploys: [Deploy](#deploy)).
+
+## What works today
+
+The core V1 flow is on `main` and in production:
+
+1. **Sign in with Google** (`openid email profile` only; no calendar scope yet).
+2. **Goals** on `/goals`: create, edit, update progress and delete goals with a target date, sorted by target date.
+3. **Calendar source** on `/settings`: the built-in demo calendar, or Not connected. The planner reads only busy time ranges from it.
+4. **Plan my week** on `/goals`: the deterministic planner proposes time blocks for the next 7 days and saves them as pending suggestions. Goals with no free time before their deadline are listed instead.
+5. **Approval queue** on `/queue`: approve or reject each suggestion. Approving re-checks the slot against the calendar, and a slot that is no longer free is marked as a conflict. In V1, approval records the decision and writes nothing to a calendar.
+6. **Audit log** on `/audit`: every calendar read, suggestion and decision, newest first, filterable by type. It can't be edited or deleted.
+7. **Coach access** on `/coaching`: invite a coach with a one-time link (valid for 7 days; no email is sent) and revoke access at any time. An active coach sees your goal titles, target dates and progress on `/coach`, read-only. Coaches never see your calendar, suggestions or audit log, and this is enforced in the data layer.
+
+In progress, not on `main` yet: coach comments (PR #67) and uploading an `.ics` file as a calendar source (PR #70). Read-only Google Calendar (#33), calendar writes after approval and the daily brief come later (V2).
+
+## Architecture
+
+```mermaid
+flowchart TB
+  browser["Browser"]
+
+  subgraph vercel["Vercel"]
+    app["Next.js App Router<br/>pages, server actions, route handlers"]
+    auth["Auth.js<br/>Google sign-in"]
+    services["Services<br/>src/server/services"]
+    plannerService["Planner service"]
+    planner["Deterministic planner<br/>src/lib/planner: pure function, no LLM"]
+    queue["Approval queue<br/>pending suggestions"]
+    audit["Audit log<br/>append-only AuditEvent rows"]
+    cron["Vercel Cron<br/>daily brief (V2)"]
+  end
+
+  calendar["Calendar source: demo calendar now;<br/>ICS upload (#28) and Google Calendar<br/>read-only (#33) later"]
+  neon[("Neon PostgreSQL<br/>via Prisma")]
+
+  browser --> app
+  app --> auth
+  app --> services
+  services --> plannerService
+  plannerService -- "reads busy intervals only" --> calendar
+  plannerService -- "busy intervals + goals" --> planner
+  planner -- "proposed blocks (plain data)" --> plannerService
+  plannerService -- "saves as pending only" --> queue
+  browser -- "approve / reject (server action)" --> queue
+  queue -- "re-checks the slot before approving" --> calendar
+  queue -. "V2: create the event after approval" .-> calendar
+  plannerService -- "read, suggestion" --> audit
+  queue -- "read, decision, write" --> audit
+  services --> neon
+  queue --> neon
+  audit --> neon
+  cron -. "V2: blocks come from the planner" .-> plannerService
+```
+
+- **No language model at runtime.** The planner is a pure function (no I/O, no clock reads, no randomness), so the same input always gives the same blocks.
+- **The planner only drafts.** Its only effect is new `pending` suggestions. Approving an item in the queue is the only path to a write; in V1 approval records the decision and writes nothing to the calendar.
+- **Calendar text is data, never instructions.** The planner reads only time ranges, and suggestion reasons come from templates.
+- **Everything is audited.** Every read, suggestion, decision and write appends an audit row, and the app has no path to edit or delete one.
+
+See [`docs/architecture.md`](docs/architecture.md) for the full design and its decisions.
+
+## Run locally
+
+You need Node.js 22, npm, and a Postgres database (we use [Neon](https://neon.tech)).
+
+1. Install dependencies: `npm ci`. The `postinstall` step runs `prisma generate`.
+2. Create `.env.local` with the variables listed in [`.env.example`](.env.example) (names only) and in the table below. Real values live only in local, gitignored files. Never commit them.
+3. Apply the migrations: `npm run db:migrate`.
+4. Start the dev server: `npm run dev`, then open http://localhost:3000.
 
 ### Environment variables
-
-Real values live only in local, gitignored files. Never commit them.
 
 | File              | Variable             | What it is                                                                                                                                           |
 | ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,11 +94,33 @@ Real values live only in local, gitignored files. Never commit them.
 ### Commands
 
 - `npm run db:migrate`: create and apply a migration (`prisma migrate dev`, development only; production uses `prisma migrate deploy`, see [Deploy](#deploy))
-- `npm test`: all Vitest projects (`unit`, `ui`, `int`); `npm run test:coverage` enforces 70% lines and branches
+- `npm test`: all Vitest projects (`unit`, `ui`, `int`, `tooling`); `npm run test:coverage` enforces 70% lines and branches
 - `npm run test:e2e`: Playwright against `next dev` on port 3100, pointed at the test database
 - `npm run format`: format the repo with Prettier
 
-### CI
+## Sign-in (Google)
+
+Sign-in uses Auth.js v5 with Google only (#32, PR #60): scopes `openid email profile`, no passwords, and database sessions stored through the Prisma adapter. Calendar access comes later with #33.
+
+- Set `AUTH_SECRET`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` in `.env.local` (see the table above). They are validated in `src/server/env.ts` and stay server-side.
+- Signed-out visitors to any page except `/` and `/sign-in` are redirected to `/sign-in`, then sent back to the page they asked for, but only if it is a same-origin path. API routes answer 401 instead.
+- The real check is on the server: every service call resolves the session user and fails without one. The redirect is only a convenience.
+- E2E tests sign in through a test-only route that works only with `E2E_TEST_AUTH=1`, outside production and with `VERCEL` unset. `vercel env pull` writes `VERCEL="1"` into `.env.local`, which turns it off; remove that line to run E2E locally.
+
+The design is in [`docs/architecture.md`](docs/architecture.md#sign-in).
+
+## Tests
+
+We follow strict TDD: the failing test is committed alone, then the code that makes it pass, then any refactor. [`docs/testing.md`](docs/testing.md) has the rules and what must be tested.
+
+| Layer       | Tool                | Where                                 |
+| ----------- | ------------------- | ------------------------------------- |
+| Unit and UI | Vitest              | `src/**/*.test.ts(x)`, next to code   |
+| Property    | Vitest + fast-check | planner invariants, `src/lib/planner` |
+| Integration | Vitest + Postgres   | `src/**/*.int.test.ts`                |
+| E2E         | Playwright          | `e2e/`                                |
+
+## CI
 
 `.github/workflows/ci.yml` runs on every pull request and on every push to `main`. It needs no repository secrets: the database jobs use a `postgres:17` service container. Every job installs dependencies with `npm ci` (npm cache on). To run a job locally:
 
@@ -44,12 +143,16 @@ Gitleaks also runs locally as a git pre-commit hook on staged changes. `npm inst
 
 `package.json` overrides `effect` to 3.22.6 because Prisma pins a version with a high-severity advisory. Remove the override once Prisma ships a fix.
 
-### Deploy
+## Deploy
+
+**Production:** https://goalpilot-cs-6983.vercel.app
 
 Vercel's Git integration deploys the app:
 
 - **Production:** every merge to `main` deploys to production, against the Neon production database.
 - **Preview:** every pull request gets a preview deploy.
+
+Evidence: a real Google sign-in on the production domain, signed in on `/goals`, is in `docs/process/screenshots/2026-12-13-prod-signed-in-goals.png`, added by PR #57 (not on `main` until #57 merges).
 
 Vercel runs `npm run vercel-build` instead of `npm run build`. It runs `scripts/vercel-build.mjs`, then `next build`:
 
@@ -70,31 +173,23 @@ Environment variables are set in Vercel (Settings → Environment Variables), ne
 
 `VERCEL_ENV` is set by Vercel itself. The Vercel Neon integration provides `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 
-## Getting Started
+## Free services only
 
-First, run the development server:
+The project uses no paid tokens or API keys, and the app never calls a language model at runtime (see the constraints in [Sprint 2](docs/process/sprint-2.md#constraints)). Where a paid tool is the usual choice, we use a free one:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+| Need                 | Free substitute                                                                    | Instead of                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| AI PR review in CI   | Google Gemini on a free AI Studio key (#39, PR #52)                                | `claude-code-action`, which needs a paid key; GitHub Models was retired in 2026 |
+| AI PR review locally | The `/review-pr` skill in Claude Code (#21), posting a C.L.E.A.R. review with `gh` | A paid review service                                                           |
+| Code scanning        | CodeQL in GitHub Actions, with only the built-in `GITHUB_TOKEN`                    | A paid SAST tool                                                                |
+| Secret scanning      | Gitleaks over the full git history in CI                                           | A paid secret scanner                                                           |
+| Planning             | The deterministic planner in `src/lib/planner`                                     | An LLM call at runtime                                                          |
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Docs
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- [PRD](docs/PRD.md): problem, users, roles, user stories and acceptance criteria, version scope
+- [Architecture](docs/architecture.md): the drafts-only planner, untrusted calendar text, the audit log, coach access, the deterministic planner, the data model
+- [Testing](docs/testing.md): strict TDD, test layers, required coverage, mocking rules
+- [Security](docs/security.md): the OWASP Top 10 items that apply and what we do about each
+- [Working with Claude Code](docs/claude-workflow.md): permissions, hooks, sub-agents and skills
+- Process: [Sprint 1](docs/process/sprint-1.md), [Sprint 2](docs/process/sprint-2.md) (Definition of Done, standups), [P3 plan](docs/process/p3-plan.md), [session notes](docs/process/sessions/)

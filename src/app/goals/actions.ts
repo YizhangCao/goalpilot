@@ -27,6 +27,7 @@ export async function planMyWeek(): Promise<PlanWeekState> {
     status: "planned",
     saved: result.saved,
     noFreeTime: result.noFreeTime.map((goal) => ({
+      goalId: goal.goalId,
       title: goal.title,
       targetDate: goal.targetDate.toISOString().slice(0, 10),
     })),
