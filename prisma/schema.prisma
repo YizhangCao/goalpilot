@@ -25,6 +25,7 @@ model Goal {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
+  comments    Comment[]
   suggestions Suggestion[]
 
   @@index([ownerId, targetDate])
@@ -79,6 +80,7 @@ model User {
 
   coachLinks    CoachLink[] @relation("CoachLinkUser")
   coachingLinks CoachLink[] @relation("CoachLinkCoach")
+  comments      Comment[]
 }
 
 // Coach access (#29, US-6). A user invites a coach with a one-time link; the
@@ -107,6 +109,23 @@ model CoachLink {
 
   @@index([userId, status])
   @@index([coachId, status])
+}
+
+// Coach comments on goals (#30, US-6). Only a coach with an active link can
+// add one (src/server/services/coaching.ts); the goal's owner reads them all.
+// The body is plain text, 1-1000 characters (src/lib/schemas/comment.ts).
+
+model Comment {
+  id        String   @id @default(cuid())
+  goalId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([goalId, createdAt])
+  @@index([authorId])
 }
 
 model Account {
@@ -169,6 +188,7 @@ model AuditEvent {
 // Keep in step with CALENDAR_SOURCE_IDS in src/server/calendar/source.ts.
 enum CalendarSourceKind {
   demo
+  ics
 }
 
 // The owner's chosen calendar source. No row means "Not connected".
@@ -177,4 +197,26 @@ model CalendarSetting {
   ownerId   String             @id
   source    CalendarSourceKind
   updatedAt DateTime           @updatedAt
+}
+
+// The owner's latest .ics import (#28): when it ran and the range it covers.
+// A new import replaces it. No event text is stored anywhere.
+model IcsImport {
+  // Plain string for now; a relation to User.id (onDelete: Cascade) is tracked in #55.
+  ownerId    String            @id
+  importedAt DateTime
+  rangeStart DateTime
+  rangeEnd   DateTime
+  intervals  IcsBusyInterval[]
+}
+
+// One busy time from the owner's import: start and end only.
+model IcsBusyInterval {
+  id      String    @id @default(cuid())
+  ownerId String
+  import  IcsImport @relation(fields: [ownerId], references: [ownerId], onDelete: Cascade)
+  start   DateTime
+  end     DateTime
+
+  @@index([ownerId, start])
 }

@@ -8,9 +8,11 @@ import {
   reject,
   type Suggestion as QueueSuggestion,
   type SuggestionStatus,
+  type TimeRange,
   type TransitionContext,
 } from "@/lib/approval/queue";
 import type { Suggestion } from "@/generated/prisma/client";
+import { CalendarReconnectError } from "@/server/calendar/source";
 import { readCalendarBusy } from "@/server/calendar/sources";
 import { db } from "@/server/db";
 import { append } from "@/server/services/audit";
@@ -155,7 +157,8 @@ async function decide(owner: string, row: Suggestion, move: Decide, now: Date) {
  * Approves the owner's pending suggestion, after re-checking its slot against
  * the owner's calendar as it is now (an audited read). If the slot is no
  * longer free, the suggestion is marked `conflict` instead. With no calendar
- * source the slot can't be checked, so nothing changes (fail closed).
+ * source, or one with no current busy times for the slot, the slot can't be
+ * checked, so nothing changes (fail closed).
  */
 export async function approveSuggestion(
   ownerId: string,
@@ -168,7 +171,15 @@ export async function approveSuggestion(
   if (row.status !== "pending") throw new ApprovalError();
   const source = await getCalendarSourceChoice(owner);
   if (!source) throw new CalendarNotConnectedError();
-  const busy = await readCalendarBusy(source, owner, { start: row.start, end: row.end }, now);
+  let busy: TimeRange[];
+  try {
+    busy = await readCalendarBusy(source, owner, { start: row.start, end: row.end }, now);
+  } catch (error) {
+    // The source has no current busy times for the slot (an uploaded calendar
+    // with nothing imported, or an import that doesn't cover it): fail closed.
+    if (error instanceof CalendarReconnectError) throw new CalendarNotConnectedError();
+    throw error;
+  }
   if (overlapsBusy(row, busy)) {
     await decide(owner, row, markConflict, now);
     return { status: "conflict" };

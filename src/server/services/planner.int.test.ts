@@ -194,6 +194,55 @@ describe("planWeek: with no calendar source chosen, nothing is planned", () => {
   });
 });
 
+describe("planWeek: with the uploaded calendar (#28)", () => {
+  beforeEach(async () => {
+    await db.icsImport.deleteMany();
+    await setCalendarSourceChoice(ALICE, { source: "ics" });
+  });
+
+  async function imported(rangeEnd: Date, busy: TimeRange[] = []) {
+    await db.icsImport.create({
+      data: {
+        ownerId: ALICE,
+        importedAt: NOW,
+        rangeStart: NOW,
+        rangeEnd,
+        intervals: { create: busy },
+      },
+    });
+  }
+
+  it("plans around the imported busy times", async () => {
+    // Busy for the whole planning week: no free time at all.
+    await imported(new Date(NOW.getTime() + 31 * DAY_MS), [WINDOW]);
+    const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+
+    expect(await planWeek(ALICE, NOW)).toMatchObject({
+      status: "planned",
+      saved: 0,
+      noFreeTime: [{ goalId: thesis.id }],
+    });
+  });
+
+  it.each([
+    ["nothing was imported", null],
+    ["the import ends inside the planning week", new Date(NOW.getTime() + 3 * DAY_MS)],
+  ])(
+    "returns not_connected when %s, so the user is asked to upload again, and plans nothing",
+    async (_, rangeEnd) => {
+      if (rangeEnd) await imported(rangeEnd);
+      await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");
+      const plan = vi.fn(deterministicPlanner.plan);
+
+      expect(await planWeek(ALICE, NOW, { plan })).toEqual({ status: "not_connected" });
+
+      expect(plan).not.toHaveBeenCalled();
+      expect(await savedFor(ALICE)).toEqual([]);
+      expect(await list(ALICE, { type: "suggestion" })).toEqual([]);
+    },
+  );
+});
+
 describe("planWeek: goals with no free time are listed, and nothing is saved for them", () => {
   it("lists a goal with no free time before its target date and saves no block for it", async () => {
     const thesis = await goal(ALICE, "Thesis draft", "2026-12-20T00:00:00Z");

@@ -25,7 +25,12 @@ export const auditEntrySchema = z.discriminatedUnion("type", [
     type: z.literal("read"),
     // Calendar sources the app can read: keep in step with CALENDAR_SOURCE_IDS
     // in src/server/calendar/source.ts (plus Google Calendar, #33).
-    summary: z.strictObject({ source: z.enum(["google_calendar", "demo"]), range: rangeSchema }),
+    summary: z.strictObject({
+      source: z.enum(["google_calendar", "demo", "ics"]),
+      // How many busy times an import read in the range (ICS uploads, #28).
+      events: z.number().int().min(0).optional(),
+      range: rangeSchema,
+    }),
   }),
   z.strictObject({
     type: z.literal("suggestion"),

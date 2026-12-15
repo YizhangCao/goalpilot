@@ -246,6 +246,53 @@ describe("approveSuggestion: re-checks the slot against current busy times first
   });
 });
 
+describe("approveSuggestion: with the uploaded calendar (#28)", () => {
+  const COVERED_UNTIL = new Date(NOW.getTime() + 31 * 24 * 60 * 60 * 1000);
+
+  beforeEach(async () => {
+    await db.icsImport.deleteMany();
+    await setCalendarSourceChoice(ALICE, { source: "ics" });
+  });
+
+  async function imported(busy: { start: Date; end: Date }[] = []) {
+    await db.icsImport.create({
+      data: {
+        ownerId: ALICE,
+        importedAt: NOW,
+        rangeStart: NOW,
+        rangeEnd: COVERED_UNTIL,
+        intervals: { create: busy },
+      },
+    });
+  }
+
+  it("approves when the import has no busy time in the slot", async () => {
+    await imported();
+    const thesis = await goal(ALICE, "Thesis draft");
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:00:00", "2026-12-14T14:00:00");
+
+    expect(await approveSuggestion(ALICE, item.id, NOW)).toEqual({ status: "approved" });
+  });
+
+  it("marks the item conflict when an imported busy time overlaps the slot", async () => {
+    await imported([{ start: at("2026-12-14T13:30:00"), end: at("2026-12-14T15:00:00") }]);
+    const thesis = await goal(ALICE, "Thesis draft");
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:00:00", "2026-12-14T14:00:00");
+
+    expect(await approveSuggestion(ALICE, item.id, NOW)).toEqual({ status: "conflict" });
+  });
+
+  it("fails closed when nothing was imported: CalendarNotConnectedError, and the item stays pending", async () => {
+    const thesis = await goal(ALICE, "Thesis draft");
+    const item = await suggestion(ALICE, thesis.id, "2026-12-14T13:00:00", "2026-12-14T14:00:00");
+
+    await expect(approveSuggestion(ALICE, item.id, NOW)).rejects.toThrow(CalendarNotConnectedError);
+
+    expect(await stored(item.id)).toEqual({ status: "pending", transitions: [] });
+    expect(await db.auditEvent.count({ where: { type: "decision" } })).toBe(0);
+  });
+});
+
 describe("every approve, reject or conflict appends a decision audit row in the same transaction", () => {
   const decisions = async () =>
     (await list(ALICE, { type: "decision" })).map((event) => event.summary);

@@ -2,6 +2,7 @@ import "server-only";
 import type { TimeRange } from "@/lib/approval/queue";
 import { recordReadInAuditLog } from "./audit-read";
 import { DEMO_TIME_ZONE, createDemoSource } from "./demo";
+import { createIcsSource } from "./ics/source";
 import { readBusy, type CalendarSource, type CalendarSourceId } from "./source";
 
 interface SourceEntry {
@@ -20,6 +21,10 @@ const CALENDAR_SOURCES: Record<CalendarSourceId, SourceEntry> = {
   demo: {
     label: "Demo calendar",
     create: ({ now }) => createDemoSource({ now, timeZone: DEMO_TIME_ZONE }),
+  },
+  ics: {
+    label: "Uploaded calendar (.ics)",
+    create: () => createIcsSource(),
   },
 };
 
