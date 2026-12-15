@@ -92,3 +92,46 @@ One short entry per working day: done since the last entry, next, blockers. Entr
 | Dec 14 | Yikang  | Answered Yizhang's reviews. #29 (PR #63): a behavioral test that an active coach gets nothing from the queue, the audit log or the calendar setting and can't approve or reject the user's suggestions (test-only, since the services already scope by owner; checked that it turns red when each `ownerId` scope is dropped). #28 (PR #70), review round 1, test-first: at most 5000 events per file, checked before anything is expanded; a 2-second parse budget checked between events; the parser's ranges checked with zod before saving and the upload field with `z.instanceof(File)`; `security.md` A04 updated. #28's criterion 4 amended as agreed, and #70's lockfile note corrected. Partner reviews with `/review-pr`: approved #73 and #57.                                                                                                                                                                                                                                                                                                                       | Dec 15: review #62; my section of the blog post (#74); my reflection; merge `main` into #70 if #73 merges first; help with the Sprint 3 retrospective.                                                                                                   | #63 and #70 wait on Yizhang's re-review; #67 waits on #63.                                                                                       |
 | Dec 15 | Yikang  | Partner review of #62 with `/review-pr` (approved). Merged #73 and #62. Merged `main` into #63 and #70 (#70's conflicts with #73 in `planWeek` and `architecture.md` resolved, keeping both changes) and updated their READMEs: coach access in #63, the `.ics` upload and the diagram label in #70; lint, typecheck, tests and build pass locally. My section of the blog post, pushed to #74: coach access in the data layer, the uploaded calendar as untrusted input, and what reviewing taught me. Draft of my individual reflection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Answer Yizhang's re-reviews of #63 and #70. After #63 merges, resolve #67's conflict with it (one test file) and merge #67, then sync #70 with `main` (the README in-progress line). Finish the reflection, and the Sprint 3 retrospective with Yizhang. | #63 and #70 wait on Yizhang's re-review; #67 waits on #63.                                                                                       |
 | Dec 15 | Yizhang | Round 2 review of #63 with `/review-pr`: the blocking finding is fixed with a behavioral test, approved and merged; retargeted #67 to `main`. Round 2 review of #70 started. On this PR: Cleanup table updated (the `goalpilot-32` folder is now removed) and the Sprint 3 scope note for #28–#30 from Yikang's review. Drafts on PR #74: blog post (Yikang wrote his section), video script and my reflection.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Finish #70's review; merge #67 and #70 after Yikang syncs them with `main`, then #74. Record the video, publish the blog on dev.to, reflections, Sprint 3 retrospective, Showcase form.                                                                  | #67 and #70 conflict with `main` after #63 merged (a test file and a README line); Yikang resolves them.                                         |
+
+## Retrospective (Dec 15)
+
+Written on Dec 15, from the Sprint 3 milestone, its `points: N` labels, the standups above and the PR history. Work still open at the time of writing is marked pending.
+
+**Sprint goal: met.** The nine Sprint 2 PRs are merged, and the core V1 flow (#23, #24, #25) is on `main` and in production: sign in with Google, choose the demo calendar, create a goal, plan the week, approve or reject in the queue, and see every read, suggestion and decision in the audit log. The README links the production URL (#26, #42, both closed).
+
+### Planned vs done
+
+| Who     | Planned | Merged or closed                   | Pending at writing time                         | Not started  |
+| ------- | ------- | ---------------------------------- | ----------------------------------------------- | ------------ |
+| Yizhang | 17      | 17 (#23, #24, #25, #26, #42)       | 0                                               | 0            |
+| Yikang  | 1       | 1 (#13, PR #65)                    | 0                                               | 0            |
+| Added   | —       | 7 (#29 via PR #63, #71 via PR #73) | #30 (3, PR #67) and #28 (PR #70), both approved | 0            |
+| Stretch | —       | 0                                  | 0                                               | 4 (#43, #12) |
+
+- **Closed:** all 18 planned points, plus 7 added during the sprint. #27 (worktrees write-up) closed with PR #57.
+- **Added mid-sprint:** #29 and #30 moved back in on Dec 13, and #28 was built in the same days (not in the milestone). #71 came out of Yikang's reviews of #68 and #69.
+- **Pending:** #67 and #70 are approved but conflict with `main` after #63 merged (a test file and a README line); Yikang is resolving them. PR #74 (blog draft, video script, reflections), the video recording, publishing the blog on dev.to and the Showcase form are also still open.
+
+### What went well
+
+- **Reviews found real bugs.** Yikang's reviews of #68 and #69 found that a second "Plan my week" duplicated every goal's blocks and that approved slots could be suggested again (#71). Every unit test passed; the bug was between parts. It was fixed test-first in PR #73 before the video.
+- **Two review rounds, each closed by tests.** #63's round 1 asked for behavioral proof that a coach can't reach the queue, audit log or calendar setting, and #70's asked for a total bound on ICS expansion and zod at the upload boundary. Both came back test-first, and round 2 approved them (Dec 15).
+- **Stacked PRs kept work moving.** #64, #68 and #69 were built on unmerged branches, and each was retargeted to `main` before its base branch was deleted, so the core flow landed in order on Dec 14.
+- **Production went live with real sign-in.** The deploy runs `prisma migrate deploy` on merges to `main`, the security headers are checked on production, and a real Google sign-in works there (screenshot in `screenshots/`).
+- **Both partners reviewed.** Every feature PR merged this sprint had a `/review-pr` C.L.E.A.R. review from the other partner, and Yikang reviewed the docs PRs #57 and #62 too.
+
+### What didn't go well
+
+- **A stacked PR closed on us.** Deleting #54's branch after it merged closed #64, which was stacked on it (Dec 13). We re-pushed the branch, reopened #64 and pointed it at `main`. Since then every stacked PR is retargeted to `main` before its base branch is deleted (#68, #69).
+- **Production sign-in needed two dashboard fixes.** Vercel Authentication kept the production URL behind Vercel's own login, and Google rejected the sign-in with `redirect_uri_mismatch` until the production callback URL was added and saved on the OAuth client. Neither was visible to an agent; both took a person checking the dashboards.
+- **Scope came back in.** #28, #29 and #30 were cut on Dec 12 and moved back on Dec 13. That made the last two days a queue of review rounds and merge conflicts (#67, #70) on top of the deliverables.
+- **Merge order slipped once.** #62 merged before #57, so #26 closed while its screenshot was still only on #57's branch. No harm in the end (#57 merged the same day), but the plan said the opposite order.
+- **Deliverables were left to the last day.** The blog, video and reflections were drafted on Dec 14 and finished on Dec 15, the due date.
+
+### What we'd change next time
+
+- **Deploy and sign in on production in the first week**, so dashboard settings surface early instead of on the last weekend.
+- **Freeze scope once it's cut**, or move it back with a written plan for when its reviews happen.
+- **Keep fewer PRs stacked at once**, and write the retarget step into the merge checklist.
+- **Test the whole flow twice early** ("plan twice, approve, plan again"), since the bugs between parts were the ones unit tests missed.
+- **Start the blog and video in the first half of the last sprint.**

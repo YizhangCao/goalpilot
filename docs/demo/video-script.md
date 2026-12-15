@@ -13,7 +13,7 @@ Target length: **8 minutes 30 seconds** (allowed 7–9). Recorded by Yizhang alo
 - [ ] Sign in to production with the demo Google account, not a personal one.
 - [ ] Start from fresh account data: no goals, an empty queue and an empty audit log. Delete leftover goals from earlier runs (their suggestions go with them). The audit log keeps old rows by design, so if it isn't empty, use a new demo account.
 - [ ] Settings shows **Not connected** before you start, so shot A3 can switch it.
-- [ ] Click **Plan my week once** during recording. Until PR #73 is merged, a second click adds duplicate blocks (#71).
+- [ ] Click **Plan my week** once; one click is enough. Since PR #73 merged, a second click adds no duplicate blocks (#71), so it's safe to show that too.
 - [ ] Pick a goal title and target date in advance: "Thesis draft", target date 5 days from today. Add a second goal due today with progress 0 for the no-free-time message (shot A5), and record after working hours end (18:00 Pacific) so it has no time left.
 
 **Screen**
