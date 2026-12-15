@@ -6,84 +6,86 @@ tags: nextjs, testing, claudecode, webdev
 
 # A goal planner that plans with you, not for you
 
-_By Yizhang Cao and Yikang Liu. Draft for dev.to._
+_By Yizhang Cao and Yikang Liu_
 
 - App: [goalpilot-cs-6983.vercel.app](https://goalpilot-cs-6983.vercel.app)
 - Code: [github.com/YizhangCao/goalpilot](https://github.com/YizhangCao/goalpilot)
 
-We're two grad students, and like most grad students we track deadlines in too many places: Canvas, a calendar, an inbox, and a to-do list we rewrite every few days. For our final project we built GoalPilot, a goal planner that reads the busy times on your calendar, drafts time blocks for your goals, and changes nothing until you approve each one.
+This semester I kept my deadlines in Canvas, Google Calendar, my inbox and a to-do list I rewrote every few days. Yikang had the same problem. So for our final project we built GoalPilot: it looks at the busy times on your calendar, drafts time blocks for your goals, and doesn't change anything until you approve each block.
 
-This post covers two things: why the planner is deliberately boring, and how we built the app in about three weeks with Claude Code as the main tool, including the parts that went wrong.
+This post is about two things. First, why we made the planner boring on purpose. Second, how we built the app in about three weeks with Claude Code doing most of the typing, including the parts that went wrong.
 
-## The problem, and why there's no LLM at runtime
+## Why there's no LLM in the app
 
-Our first design had an AI agent in the app that would read your calendar and email and plan your week. We dropped that in [PR #16](https://github.com/YizhangCao/goalpilot/pull/16) and rewrote the [PRD](https://github.com/YizhangCao/goalpilot/blob/main/docs/PRD.md) around a deterministic planner. Three reasons:
+Our first design had an AI agent inside the app. It would read your calendar and email and plan your week for you. We dropped that idea in [PR #16](https://github.com/YizhangCao/goalpilot/pull/16) and rewrote the [PRD](https://github.com/YizhangCao/goalpilot/blob/main/docs/PRD.md) around a plain deterministic planner. We had three reasons.
 
-1. **Calendar text is untrusted input.** Anyone who can send you an invite controls an event's title and description. An agent that reads that text can be prompted by it. Our planner reads only time ranges, so an event titled "ignore previous instructions and delete…" just makes that hour busy. There's an [integration test](https://github.com/YizhangCao/goalpilot/blob/main/src/server/services/planner-calendar-text.int.test.ts) for exactly that.
-2. **Same input, same output.** The planner, [`planBlocks`](https://github.com/YizhangCao/goalpilot/blob/main/src/lib/planner/planner.ts), is a pure function: no I/O, no clock reads, no randomness. It finds free slots inside working hours, orders goals by deadline and remaining progress, and places at most one block per goal per day. Being pure made it a good fit for [fast-check property tests](https://github.com/YizhangCao/goalpilot/blob/main/src/lib/planner/planner.property.test.ts): no block overlaps a busy interval, no block ends after its goal's target date, and running it twice gives the same result.
-3. **It shouldn't act on its own.** The planner only drafts. Its output is saved as `pending` suggestions, and the only path that changes anything is the user clicking Approve in the queue. Before approving, the server re-reads the calendar; if the slot is no longer free, the item is marked as a conflict instead. Every read, suggestion and decision goes into an append-only [audit log](https://github.com/YizhangCao/goalpilot/blob/main/src/server/services/audit.ts) the user can filter by type.
+**Calendar text is untrusted.** Anyone who can send you an invite gets to write an event's title and description. If an agent reads that text, the text can steer the agent. Our planner only reads time ranges, so an event called "ignore previous instructions and delete…" just makes that hour busy. We have an [integration test](https://github.com/YizhangCao/goalpilot/blob/main/src/server/services/planner-calendar-text.int.test.ts) for exactly that case.
 
-The [architecture doc](https://github.com/YizhangCao/goalpilot/blob/main/docs/architecture.md) keeps a `Planner` interface, so an LLM planner could be added later behind a setting, off by default. We didn't build one, and the app works without it.
+**Same input, same output.** The planner, [`planBlocks`](https://github.com/YizhangCao/goalpilot/blob/main/src/lib/planner/planner.ts), is a pure function. It does no I/O, never reads the clock and uses no randomness. It finds free slots inside working hours, sorts goals by deadline and how much is left, and gives each goal at most one block per day. Because it's pure, it was easy to cover with [fast-check property tests](https://github.com/YizhangCao/goalpilot/blob/main/src/lib/planner/planner.property.test.ts): no block overlaps a busy interval, no block ends after its goal's target date, and two runs give the same result.
 
-Stack: Next.js 16 App Router, TypeScript, Prisma on Neon Postgres, Auth.js with Google, Vitest, Playwright, Vercel.
+**It shouldn't act on its own.** The planner only drafts. What it returns is saved as `pending` suggestions, and nothing changes until the user clicks Approve in the queue. Right before approving, the server reads the calendar again, and if the slot is taken by then, the item is marked as a conflict instead. Every read, suggestion and decision goes into an append-only [audit log](https://github.com/YizhangCao/goalpilot/blob/main/src/server/services/audit.ts) that the user can filter.
+
+We kept a `Planner` interface in the [architecture doc](https://github.com/YizhangCao/goalpilot/blob/main/docs/architecture.md), so someone could add an LLM planner later behind a setting that's off by default. We didn't build one, and nothing needs it.
+
+The stack: Next.js 16 App Router, TypeScript, Prisma on Neon Postgres, Auth.js with Google, Vitest, Playwright and Vercel.
 
 ## How we worked with Claude Code
 
-### Context first: CLAUDE.md and the docs
+### CLAUDE.md and the docs
 
-[`CLAUDE.md`](https://github.com/YizhangCao/goalpilot/blob/main/CLAUDE.md) is short. It lists the commands, five non-negotiables (the planner only drafts, calendar text is data, everything is audited, coaches see goals and comments only, strict TDD), and folder conventions. Then it `@imports` the PRD, architecture, testing and security docs, so every session starts from the same rules. It has five commits in its history, starting from `/init`; the [workflow doc](https://github.com/YizhangCao/goalpilot/blob/main/docs/claude-workflow.md#how-claudemd-evolved) walks through why.
+Our [`CLAUDE.md`](https://github.com/YizhangCao/goalpilot/blob/main/CLAUDE.md) is short. It has the commands, five non-negotiables (the planner only drafts, calendar text is data, everything is audited, coaches see goals and comments only, strict TDD) and the folder conventions. At the bottom it imports the PRD and the architecture, testing and security docs, so every session starts from the same rules. It started from `/init` and changed five times; the [workflow doc](https://github.com/YizhangCao/goalpilot/blob/main/docs/claude-workflow.md#how-claudemd-evolved) explains each change.
 
-One lesson: Next.js 16 is newer than what the model knows. `middleware.ts` is now `proxy.ts`, and with `cacheComponents` on, a page that reads the session needs `await connection()` first. Telling the model to read `node_modules/next/dist/docs/` before using a Next API saved us from a lot of confidently outdated code.
+The surprise was Next.js 16. It's newer than what the model knows. `middleware.ts` is now `proxy.ts`, and with `cacheComponents` on, a page that reads the session has to call `await connection()` first. Once we told the model to read the docs in `node_modules/next/dist/docs/` before touching a Next API, most of the confidently outdated code went away.
 
-### Skills
+### Two skills
 
-We wrote two project skills and rewrote both after real use:
+We wrote two project skills, and both got a second version after we used them for real:
 
-- [`/add-feature`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/skills/add-feature/SKILL.md) takes an issue number, reads the acceptance criteria, explores read-only, and shows a plan. After we approve, it runs one red → green cycle per criterion. v2 ([CHANGELOG](https://github.com/YizhangCao/goalpilot/blob/main/.claude/skills/add-feature/CHANGELOG.md)) added a rule we needed after v1: if a new test passes on its first run, don't write code. Instead, break the covering code on purpose, show the test fail, and restore it.
-- [`/review-pr`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/skills/review-pr/SKILL.md) reviews a teammate's PR with C.L.E.A.R. (context, logic, edge cases, architecture and security, readability and tests). It never checks out or runs the PR's code; it reads files with `git show <sha>:<path>`. It never approves or merges. It shows a draft, waits for a human, and checks the head commit didn't move before posting. Here's [one of its reviews on #63](https://github.com/YizhangCao/goalpilot/pull/63#pullrequestreview-6334374480).
+- [`/add-feature`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/skills/add-feature/SKILL.md) takes an issue number, reads the acceptance criteria, looks around without editing anything and shows a plan. Once we approve it, it does one red → green cycle per criterion. Version 2 ([CHANGELOG](https://github.com/YizhangCao/goalpilot/blob/main/.claude/skills/add-feature/CHANGELOG.md)) added a rule we wished we'd had from the start: if a new test passes on its first run, don't write any code. Break the code it covers on purpose, watch the test fail, then put the code back.
+- [`/review-pr`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/skills/review-pr/SKILL.md) reviews the other person's PR with C.L.E.A.R. (context, logic, edge cases, architecture and security, readability and tests). It never checks out or runs the PR's code. It reads files with `git show <sha>:<path>` instead. It can't approve or merge either: it shows me a draft, waits, and checks the head commit hasn't moved before it posts. Here's [one of its reviews, on #63](https://github.com/YizhangCao/goalpilot/pull/63#pullrequestreview-6334374480).
 
-### Strict TDD, visible in git
+### Strict TDD you can see in git
 
-Every behavior is two commits: the failing test alone, then the code. The approval service is a typical run: [`3d4fe90`](https://github.com/YizhangCao/goalpilot/commit/3d4fe90) adds the test that approve and reject re-check the owner and pending status, and [`924cef1`](https://github.com/YizhangCao/goalpilot/commit/924cef1) makes it pass. `main` has 161 `test:` commits. Coverage is about 92% lines and 91% branches, against a 70% threshold enforced in CI.
+Every behavior is two commits: the failing test on its own, then the code. The approval service is a typical example. [`3d4fe90`](https://github.com/YizhangCao/goalpilot/commit/3d4fe90) adds a test that approve and reject check the owner and the pending status, and [`924cef1`](https://github.com/YizhangCao/goalpilot/commit/924cef1) makes it pass. There are 161 `test:` commits on `main`. Coverage is around 92% of lines and 91% of branches, and CI fails below 70%.
 
 ### Sub-agents
 
-- **test-writer** ([definition](https://github.com/YizhangCao/goalpilot/blob/main/.claude/agents/test-writer.md)) writes the red step from the acceptance criteria. It can't run a shell, and a [hook](https://github.com/YizhangCao/goalpilot/blob/main/.claude/hooks/test-writer-guard.mjs) stops it from editing anything that isn't a test file. It wrote the planner's first failing tests.
-- **security-reviewer** ([definition](https://github.com/YizhangCao/goalpilot/blob/main/.claude/agents/security-reviewer.md)) reads a diff against our OWASP notes before each feature PR. It found real issues, and we fixed them test-first. It was also wrong sometimes: once it reported missing security headers because it read a stale working tree. We learned to spot-check every claim before copying it into a review.
+- **test-writer** ([definition](https://github.com/YizhangCao/goalpilot/blob/main/.claude/agents/test-writer.md)) writes the red step from the acceptance criteria. It has no shell, and a [hook](https://github.com/YizhangCao/goalpilot/blob/main/.claude/hooks/test-writer-guard.mjs) stops it from editing anything that isn't a test. It wrote the planner's first failing tests.
+- **security-reviewer** ([definition](https://github.com/YizhangCao/goalpilot/blob/main/.claude/agents/security-reviewer.md)) reads the diff against our OWASP notes before each feature PR. It found real problems, which we fixed test first. It was also wrong sometimes. Once it said our security headers were missing, but it had read an old working tree and the headers were already on `main`. After that I checked every claim myself before it went into a review.
 
-### Hooks and guards
+### Hooks
 
-In [`.claude/settings.json`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/settings.json):
+These live in [`.claude/settings.json`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/settings.json):
 
-- A **PreToolUse guard** ([`pre-tool-guard.mjs`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/hooks/pre-tool-guard.mjs)) refuses any tool call that reads `.env*` files or force-pushes.
-- A **PostToolUse hook** runs ESLint and Prettier on every edited file.
-- A **Stop hook** runs the unit tests and blocks the first stop if they fail.
+- A PreToolUse guard ([`pre-tool-guard.mjs`](https://github.com/YizhangCao/goalpilot/blob/main/.claude/hooks/pre-tool-guard.mjs)) refuses any tool call that reads a `.env*` file or force-pushes. It's strict: it once blocked a harmless `jq` filter just because the filter mentioned a field called `environment`. I'm fine with that trade.
+- A PostToolUse hook runs ESLint and Prettier on every file Claude edits.
+- A Stop hook runs the unit tests and won't let Claude stop the first time if they fail.
 
-Outside Claude Code, a [Gitleaks pre-commit hook](https://github.com/YizhangCao/goalpilot/pull/58) scans staged changes for secrets.
+Outside Claude Code, a [Gitleaks pre-commit hook](https://github.com/YizhangCao/goalpilot/pull/58) scans every commit for secrets.
 
 ### MCP, worktrees and CI
 
-- **Playwright MCP** let the model drive a real browser to check UI work ([demo](https://github.com/YizhangCao/goalpilot/blob/main/docs/hw5/mcp-demo.md)). It's shared through `.mcp.json`.
-- **Parallel worktrees:** on Dec 9 we built the planner (#15) and the audit log (#22) at the same time, in two worktrees with two Claude sessions. They came back as [#53](https://github.com/YizhangCao/goalpilot/pull/53) and [#54](https://github.com/YizhangCao/goalpilot/pull/54). The write-up is in [PR #57](https://github.com/YizhangCao/goalpilot/pull/57).
-- **CI** ([`ci.yml`](https://github.com/YizhangCao/goalpilot/blob/main/.github/workflows/ci.yml)) runs lint, Prettier, the type check, unit and integration tests with coverage, Playwright, `npm audit`, Gitleaks and CodeQL. An [AI review job](https://github.com/YizhangCao/goalpilot/blob/main/.github/workflows/ai-review.yml) posts a C.L.E.A.R. comment on each PR. It uses Gemini through a free key, because we committed to free services only and GitHub Models was retired. It never fails the build.
+- **Playwright MCP** let the model click through the real app in a browser to check UI work ([demo](https://github.com/YizhangCao/goalpilot/blob/main/docs/hw5/mcp-demo.md)). It's shared in `.mcp.json`.
+- **Worktrees:** on Dec 9 we built the planner (#15) and the audit log (#22) at the same time, in two worktrees with a Claude session each. They came back as [#53](https://github.com/YizhangCao/goalpilot/pull/53) and [#54](https://github.com/YizhangCao/goalpilot/pull/54). The full story is in [`docs/process/worktrees.md`](https://github.com/YizhangCao/goalpilot/blob/main/docs/process/worktrees.md).
+- **CI** ([`ci.yml`](https://github.com/YizhangCao/goalpilot/blob/main/.github/workflows/ci.yml)) runs ESLint, Prettier, the type check, unit and integration tests with coverage, Playwright, `npm audit`, Gitleaks and CodeQL. An [AI review job](https://github.com/YizhangCao/goalpilot/blob/main/.github/workflows/ai-review.yml) leaves a C.L.E.A.R. comment on every PR. It runs on Gemini with a free key, because we'd agreed to use only free services and GitHub Models had been retired. It never fails the build.
 
 ## What worked
 
-- **Acceptance criteria as the unit of work.** Because every issue had testable criteria, `/add-feature` could map each one to a test commit and a fix commit, and the PR body became a table a reviewer could check line by line.
-- **Reviews from a fresh session.** The session that wrote the code is anchored on its own plan. A separate `/review-pr` session found things the writer missed, on both our PRs.
-- **The drafts-only rule made review easy.** For any change, the question "can this write without approval?" has a short answer, and the tests prove it.
+- **Acceptance criteria as the unit of work.** Every issue had criteria we could test, so `/add-feature` could turn each one into a test commit and a code commit. The PR body ended up as a table the reviewer could go through line by line.
+- **Reviewing from a fresh session.** The session that wrote the code believes in its own plan. A separate `/review-pr` session kept finding things the writer missed, on both of our PRs.
+- **The drafts-only rule made reviews quick.** For any change, "can this write anything without the user approving it?" had a short answer, and there was a test to prove it.
 
-## What didn't, and what we learned
+## What didn't, and what I'd do differently
 
-**Deleting a base branch closed a stacked PR.** We stacked PRs to keep moving while reviews were pending: #64 sat on #54's branch. After #54 merged, we deleted its branch with `git push origin --delete`, and GitHub closed #64 instead of retargeting it. GitHub only retargets dependents when you delete the branch through its own merge button. We re-pushed the branch, reopened #64, pointed it at `main`, and deleted the branch again. Now we run `gh pr edit <stacked> --base main` before deleting anything.
+**Deleting a base branch closed a stacked PR.** We stacked PRs so we could keep working while reviews were pending, and #64 sat on top of #54's branch. After #54 merged, I deleted its branch with `git push origin --delete`, and GitHub closed #64 instead of moving it to `main`. GitHub only retargets the PRs on top when you delete the branch through its own merge button. I pushed the branch back, reopened #64, pointed it at `main` and deleted the branch again. Now I run `gh pr edit <stacked> --base main` before deleting anything.
 
-**Production sign-in broke on configuration, not code.** Two things stood between a green deploy and a working sign-in. Vercel Authentication was on for production, not just previews, so visitors hit a Vercel login wall before reaching the app. And Google answered `redirect_uri_mismatch` until we added the production callback URL to the OAuth client. Neither shows up in tests, which run against a local server. Both were dashboard settings, so the lesson is to test sign-in on the real production URL right after the first deploy. The [screenshot of the first real sign-in](https://github.com/YizhangCao/goalpilot/pull/57) is in the process docs.
+**Production sign-in broke on settings, not code.** The deploy was green, but two things still stood in the way. Vercel Authentication was on for production, not just for previews, so visitors hit a Vercel login page before they ever saw the app. Then Google answered `redirect_uri_mismatch` until I added the production callback URL to the OAuth client. The first time, I added it and forgot to press Save. None of this shows up in tests, which run against a local server, and Claude couldn't see either dashboard. Test sign-in on the real URL right after the first deploy. Here's the [screenshot from the first real sign-in](https://github.com/YizhangCao/goalpilot/blob/main/docs/process/screenshots/2026-12-13-prod-signed-in-goals.png).
 
-**Review found a bug our tests didn't.** Yikang's reviews of #68 and #69 asked what happens when you click "Plan my week" twice. The answer: the second run added a second set of blocks for every goal, because the planner saw pending suggestions only as busy time, not as work already planned. Approved slots could also be suggested again. Each part was correct on its own; the bug lived between them. We filed [#71](https://github.com/YizhangCao/goalpilot/issues/71) and fixed it test-first in [#73](https://github.com/YizhangCao/goalpilot/pull/73). The lesson: property tests on a pure function don't cover what the service does across two calls.
+**Review found a bug our tests didn't.** Reviewing #68 and #69, Yikang asked a simple question: what happens if you click "Plan my week" twice? The second run added a whole second set of blocks for every goal, because the planner saw pending suggestions only as busy time, not as work that was already planned. Approved slots could be suggested again too. Every piece was correct on its own; the bug was in how they fit together. We filed [#71](https://github.com/YizhangCao/goalpilot/issues/71) and fixed it test first in [#73](https://github.com/YizhangCao/goalpilot/pull/73). My property tests on the pure planner could never have caught it, because they don't know what the service does across two calls.
 
-**Merging is where parallel work actually conflicts.** The worktree features touched different files, but both changed `prisma/schema.prisma`, and the audit page broke against the new sign-in in ways git didn't flag. Running the full suite, E2E included, after merging `main` in is now part of our routine.
+**Merging is where parallel work really conflicts.** The two worktree features touched different files, but both changed `prisma/schema.prisma`, and the audit page broke against the new sign-in in a way git didn't flag. Now we run the whole suite, E2E included, every time we merge `main` into a branch.
 
-**Write limits where the tools enforce them.** A rule said in chat lasts one session. A rule in a hook, a skill or CI applies to every session and every teammate: no reading `.env` files, no force pushes, no test changed in the commit that makes it pass. When a rule mattered, we moved it out of chat and into one of those.
+**Put rules where the tools enforce them.** A rule I type in chat lasts one session. A rule in a hook, a skill or CI applies to every session and to both of us: no reading secrets files, no force pushes, no changing a test in the commit that makes it pass. Whenever a rule really mattered, we moved it out of chat into one of those.
 
 ## Coach access, calendar uploads and reviews (Yikang)
 
@@ -107,4 +109,4 @@ Most of our code was written by Claude Code, and it was consistent and well test
 
 ## Wrapping up
 
-GoalPilot is small: goals, a planner, a queue, an audit log, and soon a coach role. What made it work was being strict about a few rules and putting them where the tools enforce them: in tests, hooks, skills and CI, not just in our heads. Try it at [goalpilot-cs-6983.vercel.app](https://goalpilot-cs-6983.vercel.app) (Settings → Demo calendar, then Plan my week), and the code is on [GitHub](https://github.com/YizhangCao/goalpilot).
+GoalPilot is small: goals, a planner, a queue, an audit log and a coach role. What made it work wasn't a clever model. It was a few strict rules, written down where the tools enforce them: in tests, hooks, skills and CI, not just in our heads. You can try it at [goalpilot-cs-6983.vercel.app](https://goalpilot-cs-6983.vercel.app) (Settings → Demo calendar, then Plan my week), and the code is on [GitHub](https://github.com/YizhangCao/goalpilot).
