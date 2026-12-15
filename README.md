@@ -18,13 +18,13 @@ The core V1 flow is on `main` and in production:
 
 1. **Sign in with Google** (`openid email profile` only; no calendar scope yet).
 2. **Goals** on `/goals`: create, edit, update progress and delete goals with a target date, sorted by target date.
-3. **Calendar source** on `/settings`: the built-in demo calendar, or Not connected. The planner reads only busy time ranges from it.
+3. **Calendar source** on `/settings`: the built-in demo calendar, an uploaded `.ics` file (up to 1 MB, exported from any calendar app), or Not connected. An uploaded file is read once: recurring events are expanded for the next 31 days, and only start and end times are stored, never event titles or descriptions. The planner reads only busy time ranges from the source.
 4. **Plan my week** on `/goals`: the deterministic planner proposes time blocks for the next 7 days and saves them as pending suggestions. Goals with no free time before their deadline are listed instead.
 5. **Approval queue** on `/queue`: approve or reject each suggestion. Approving re-checks the slot against the calendar, and a slot that is no longer free is marked as a conflict. In V1, approval records the decision and writes nothing to a calendar.
 6. **Audit log** on `/audit`: every calendar read, suggestion and decision, newest first, filterable by type. It can't be edited or deleted.
 7. **Coach access** on `/coaching`: invite a coach with a one-time link (valid for 7 days; no email is sent) and revoke access at any time. An active coach sees your goal titles, target dates and progress on `/coach` and can comment on each goal; you see their comments under the goal on `/goals`. Coaches can't change your goals and never see your calendar, suggestions or audit log, and this is enforced in the data layer.
 
-In progress, not on `main` yet: coach comments (PR #67) and uploading an `.ics` file as a calendar source (PR #70). Read-only Google Calendar (#33), calendar writes after approval and the daily brief come later (V2).
+Coming later (V2): read-only Google Calendar (#33), calendar writes after approval and the daily brief.
 
 ## Architecture
 
@@ -43,7 +43,7 @@ flowchart TB
     cron["Vercel Cron<br/>daily brief (V2)"]
   end
 
-  calendar["Calendar source: demo calendar now;<br/>ICS upload (#28) and Google Calendar<br/>read-only (#33) later"]
+  calendar["Calendar source: demo calendar or<br/>an uploaded .ics file now;<br/>Google Calendar read-only (#33) later"]
   neon[("Neon PostgreSQL<br/>via Prisma")]
 
   browser --> app

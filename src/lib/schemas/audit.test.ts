@@ -53,6 +53,21 @@ describe("auditEntrySchema", () => {
     expect(auditEntrySchema.parse(entry)).toEqual(entry);
   });
 
+  it("a read summary accepts the uploaded calendar source, ics (#28)", () => {
+    const entry = { type: "read", summary: { source: "ics", range: RANGE } };
+    expect(auditEntrySchema.parse(entry)).toEqual(entry);
+  });
+
+  it("a read summary may carry the number of events an import read (#28)", () => {
+    const entry = { type: "read", summary: { source: "ics", events: 12, range: RANGE } };
+    expect(auditEntrySchema.parse(entry)).toEqual(entry);
+  });
+
+  it.each([-1, 1.5, "12"])("a read summary rejects an event count of %j", (events) => {
+    const entry = { type: "read", summary: { source: "ics", events, range: RANGE } };
+    expect(auditEntrySchema.safeParse(entry).success).toBe(false);
+  });
+
   it("a read summary rejects an unknown source", () => {
     const entry = { type: "read", summary: { source: "not-a-source", range: RANGE } };
     expect(auditEntrySchema.safeParse(entry).success).toBe(false);
