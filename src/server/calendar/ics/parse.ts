@@ -10,6 +10,13 @@ import { MAX_ICS_BYTES } from "./upload";
  */
 export const MAX_ICS_INTERVALS = 2000;
 
+/**
+ * Most events one file may hold, counting each instance moved with
+ * RECURRENCE-ID. Checked before anything is expanded, so the number of
+ * expansions is bounded however little each one keeps.
+ */
+export const MAX_ICS_EVENTS = 5000;
+
 /** The span an import covers, and the zone for all-day events and floating times. */
 export interface IcsWindow {
   from: Date;
@@ -44,10 +51,19 @@ export function parseIcsBusy(text: string, window: IcsWindow): TimeRange[] {
     expandOngoing: true,
   };
 
+  const events = Object.values(components).filter(
+    (component): component is VEvent => component?.type === "VEVENT",
+  );
+  // node-ical files each moved instance under two keys (its date and its
+  // date-time), so count the instances, not the keys.
+  const eventCount = events.reduce(
+    (count, event) => count + 1 + new Set(Object.values(event.recurrences ?? {})).size,
+    0,
+  );
+  if (eventCount > MAX_ICS_EVENTS) throw new IcsImportError("too_many_events");
+
   const busy: TimeRange[] = [];
-  for (const component of Object.values(components)) {
-    if (component?.type !== "VEVENT") continue;
-    const event = component as VEvent;
+  for (const event of events) {
     checkEvent(event);
     if (event.status === "CANCELLED") continue;
 

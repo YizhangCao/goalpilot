@@ -10,7 +10,7 @@ export const ICS_ERROR_MESSAGES = {
   too_large: "The file is larger than 1 MB.",
   malformed: "The file isn't a valid calendar file.",
   unknown_time_zone: "The file uses a time zone we don't recognize.",
-  too_many_events: "The calendar has too many events in this period to import.",
+  too_many_events: "The calendar has too many events to import.",
   recurrence_too_large: "A repeating event in the file repeats too often to import.",
 } as const;
 
