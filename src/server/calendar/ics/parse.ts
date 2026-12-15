@@ -17,11 +17,24 @@ export const MAX_ICS_INTERVALS = 2000;
  */
 export const MAX_ICS_EVENTS = 5000;
 
+/**
+ * Longest a parse may run, in milliseconds, checked between events. Expansion
+ * runs synchronously on the server's event loop. A 1 MB file of ordinary
+ * events parses in well under a tenth of this, and node-ical caps the work for
+ * one event, so a file can't hold the loop much past the budget.
+ */
+export const MAX_ICS_PARSE_MS = 2000;
+
 /** The span an import covers, and the zone for all-day events and floating times. */
 export interface IcsWindow {
   from: Date;
   to: Date;
   timeZone: string;
+}
+
+export interface ParseIcsOptions {
+  /** Milliseconds from any fixed point, for the time budget. Tests pass their own. */
+  clock?: () => number;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,9 +52,15 @@ const EXPANSION_MARGIN_MS = 2 * DAY_MS;
  * end times come out: titles, descriptions, locations and attendees are read
  * by the library and dropped here. A file that can't be read exactly is
  * rejected as a whole with an `IcsImportError`, rather than imported in part or
- * with guessed times. Throws `RangeError` for an unusable window.
+ * with guessed times. Throws `RangeError` for an unusable window. Apart from
+ * reading the clock for its time budget, it has no side effects.
  */
-export function parseIcsBusy(text: string, window: IcsWindow): TimeRange[] {
+export function parseIcsBusy(
+  text: string,
+  window: IcsWindow,
+  { clock = () => performance.now() }: ParseIcsOptions = {},
+): TimeRange[] {
+  const started = clock();
   const zone = checkWindow(window);
   const body = checkText(text);
   const components = quietly(() => ical.sync.parseICS(body));
@@ -64,6 +83,7 @@ export function parseIcsBusy(text: string, window: IcsWindow): TimeRange[] {
 
   const busy: TimeRange[] = [];
   for (const event of events) {
+    if (clock() - started > MAX_ICS_PARSE_MS) throw new IcsImportError("recurrence_too_large");
     checkEvent(event);
     if (event.status === "CANCELLED") continue;
 
