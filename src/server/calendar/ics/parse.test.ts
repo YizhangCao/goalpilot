@@ -1,7 +1,7 @@
 import ical from "node-ical";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IcsImportError, type IcsErrorCode } from "./errors";
-import { MAX_ICS_EVENTS, MAX_ICS_INTERVALS, parseIcsBusy } from "./parse";
+import { MAX_ICS_EVENTS, MAX_ICS_INTERVALS, MAX_ICS_PARSE_MS, parseIcsBusy } from "./parse";
 import { MAX_ICS_BYTES } from "./upload";
 
 // The window an import covers: from the upload time, 31 days ahead.
@@ -39,9 +39,13 @@ function iso(ranges: { start: Date; end: Date }[]): [string, string][] {
   return ranges.map((range) => [range.start.toISOString(), range.end.toISOString()]);
 }
 
-function rejectionCode(text: string, window = WINDOW): IcsErrorCode {
+function rejectionCode(
+  text: string,
+  window = WINDOW,
+  options?: Parameters<typeof parseIcsBusy>[2],
+): IcsErrorCode {
   try {
-    parseIcsBusy(text, window);
+    parseIcsBusy(text, window, options);
   } catch (error) {
     if (error instanceof IcsImportError) return error.code;
     throw error;
@@ -354,6 +358,33 @@ describe("parseIcsBusy: rejected files (#28)", () => {
     const text = calendar(vevent("DTSTART:20261215T120000Z", "DTEND:20261215T130000Z"));
     expect(() => parseIcsBusy(text, { ...WINDOW, to: WINDOW.from })).toThrow(RangeError);
     expect(() => parseIcsBusy(text, { ...WINDOW, timeZone: "Not/AZone" })).toThrow(RangeError);
+  });
+});
+
+describe("parseIcsBusy: a time budget, checked between events (#28)", () => {
+  const twoEvents = () =>
+    calendar(
+      vevent("DTSTART:20261215T120000Z", "DTEND:20261215T130000Z"),
+      vevent("DTSTART:20261216T120000Z", "DTEND:20261216T130000Z"),
+    );
+  /** A clock that reads 0 when parsing starts and `later` on every read after. */
+  const clockAt = (later: number) => {
+    let reads = 0;
+    return () => (reads++ === 0 ? 0 : later);
+  };
+
+  it("rejects the file once parsing has run past the budget, before expanding another event", () => {
+    const expand = vi.spyOn(ical, "expandRecurringEvent");
+    expect(MAX_ICS_PARSE_MS).toBe(2000);
+
+    expect(rejectionCode(twoEvents(), WINDOW, { clock: clockAt(MAX_ICS_PARSE_MS + 1) })).toBe(
+      "recurrence_too_large",
+    );
+    expect(expand).not.toHaveBeenCalled();
+  });
+
+  it("imports a file whose parsing ends exactly on the budget", () => {
+    expect(parseIcsBusy(twoEvents(), WINDOW, { clock: clockAt(MAX_ICS_PARSE_MS) })).toHaveLength(2);
   });
 });
 
