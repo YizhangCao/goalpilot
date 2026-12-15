@@ -1,13 +1,33 @@
 # Individual reflection: Yikang Liu
 
-On GoalPilot I built the second user role and the second calendar source: coach access and comments (#63, #67) and the `.ics` import (#70). I was also the partner reviewer, with 19 reviews on 14 of Yizhang's PRs using our `/review-pr` skill. Claude Code wrote most of my code. My job was deciding what it should do, checking that it did, and reviewing.
+I built GoalPilot's second user role and second calendar source: coach access and comments (#29, #30) and the `.ics` import (#28). I was also the partner reviewer, with 19 reviews on 14 of Yizhang's PRs. Claude Code wrote most of my code; I decided what it should build and checked that it did.
 
-Strict TDD changed how I work. Committing the failing test alone felt like ceremony until a test passed on its first run. The #63 test that a coach gets nothing from the queue, the audit log or the calendar setting passed at once, because every service already filtered by owner. It only proved something after I removed each filter by hand and watched it turn red. Limits taught the same lesson: my E2E test for the 1 MB upload passed before the server's 1 MB request limit was even raised, because the test file was 1 KB short. An exactly 1 MB file failed. Now I test at the boundary, not next to it.
+## Design: coach access (#29, #30)
 
-I also learned to measure before trusting a number, mine or the agent's. Yizhang's review of #70 found that expanding recurring events had no total bound. Before choosing limits I wrote a small probe: 7,000 of his example rules took about 175 ms, while one rule repeating every second of the day took about 0.4 seconds before the library's own cap stopped it. That made the fix clear: cap the number of events before expanding anything, and stop parsing after two seconds, with a clock the test controls.
+The PRD says coach limits are enforced on the server, not hidden in the UI. I took that literally.
 
-Claude Code was good at research, but some decisions had to be mine. For the ICS library it compared node-ical, ical.js and ts-ics, and the comparison showed that ical.js keeps time zones in a process-wide registry, so one user's file could change how another user's file parses. I chose node-ical and recorded why in `CLAUDE.md`. I also dropped part of an acceptance criterion: #28 asked us to reject files with HTML in their fields, but we store only start and end times and never show the text, so that check would only turn away real calendar exports.
+- **One door.** `coaching.ts` is the only code through which a coach reaches another user's data. It reads goals through a field allow list (title, target date, progress, status; no description), and its only write is a comment. Tests check its exports, imports and writes, so a later change can't quietly widen it.
+- **No probing.** A user who never invited the coach, a revoked link and another user's goal all return `null`, like something that doesn't exist.
+- **Invites without email.** Sending email is out of scope, so the user shares a one-time link. Only the token's hash is stored, and accepting is one conditional update, so a link works once even if two coaches click it at once.
+- **Revoking works at once,** because every coach read checks for an active link instead of remembering access.
 
-Reviewing showed me where bugs hide in AI-written code. The code was consistent and well tested, so the problems sat between parts, like "Plan my week" doubling the blocks when clicked twice. The questions that found them were simple: what happens the second time, at a much larger size, or as another user? Being reviewed taught me the same from the other side. Yizhang's reviews found what my PRs were missing, and one sentence in my own PR description claimed something the diff did not support. A description makes claims, so I now check it like code.
+## Design: uploaded calendar (#28)
 
-Next time I would ask for behavioral tests at the start instead of after review, use one worktree per branch so generated files don't go stale, and write every standup on the day; in Sprint 2 I wrote only two.
+A calendar file can contain anything, so I treated it as untrusted input.
+
+- **Keep only time.** The file is parsed once, on upload, and only start and end times are stored. Errors are fixed messages that never quote the file.
+- **The library was my call.** Claude compared three. ical.js keeps time zones in a process-wide table, so one upload could change how another user's file parses; ts-ics expands recurrences in UTC with no cap. I chose node-ical and recorded why in `CLAUDE.md`.
+- **Measure, then limit.** Yizhang's review found that expansion had no total bound. I measured first: 7,000 copies of his example rule took about 175 ms, but one rule repeating every second took 0.4 s. So there are two limits: 5,000 events, checked before expansion, and a 2-second budget.
+- **Missing time isn't free time.** If the import doesn't cover the week, the source throws a reconnect error instead of returning nothing, so nothing is planned from a partial calendar.
+- **I dropped a requirement.** #28 asked to reject files with HTML in their fields. That text is never stored or shown, and calendar apps put HTML in descriptions, so the check would only refuse real files. Yizhang agreed.
+
+## What I learned
+
+- **Watch a test fail.** My #63 test that a coach gets nothing from the queue or audit log passed at once. It proved something only after I removed each owner filter and saw it turn red.
+- **Test at the boundary.** My 1 MB upload test passed because its file was 1 KB short; an exactly 1 MB file failed.
+- **Ask the same review questions.** What happens the second time, at scale, or as another user? In #73 that showed approved blocks counted as taken time, not as work done, so a goal could be planned twice.
+
+## Next time
+
+- Write behavioral tests before review asks for them.
+- Write every standup on the day; in Sprint 2 I wrote only two on time.
