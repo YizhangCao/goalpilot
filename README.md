@@ -193,3 +193,7 @@ The project uses no paid tokens or API keys, and the app never calls a language 
 - [Security](docs/security.md): the OWASP Top 10 items that apply and what we do about each
 - [Working with Claude Code](docs/claude-workflow.md): permissions, hooks, sub-agents and skills
 - Process: [Sprint 1](docs/process/sprint-1.md), [Sprint 2](docs/process/sprint-2.md) (Definition of Done, standups), [P3 plan](docs/process/p3-plan.md), [session notes](docs/process/sessions/)
+
+## License
+
+[MIT](LICENSE)
