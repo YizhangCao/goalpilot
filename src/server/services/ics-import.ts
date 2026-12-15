@@ -1,8 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import type { TimeRange } from "@/lib/approval/queue";
+import { timeRangeSchema } from "@/lib/schemas/time-range";
 import { DEMO_TIME_ZONE } from "@/server/calendar/demo";
-import { parseIcsBusy } from "@/server/calendar/ics/parse";
+import { MAX_ICS_INTERVALS, parseIcsBusy } from "@/server/calendar/ics/parse";
 import { checkIcsUpload } from "@/server/calendar/ics/upload";
 import { MAX_READ_DAYS } from "@/server/calendar/source";
 import { db } from "@/server/db";
@@ -10,6 +11,9 @@ import { append } from "@/server/services/audit";
 
 // Every function takes the owner explicitly and scopes its query by it.
 const ownerIdSchema = z.string().min(1);
+
+/** The parser's output, checked again before it is saved. */
+const busyRangesSchema = z.array(timeRangeSchema).max(MAX_ICS_INTERVALS);
 
 /**
  * All-day and floating times in a file are read in this zone. Until users
@@ -49,11 +53,13 @@ export async function importIcsCalendar(
   // Name and size first, so a rejected file is never read.
   checkIcsUpload(file);
   const range: TimeRange = { start: now, end: new Date(now.getTime() + MAX_READ_DAYS * DAY_MS) };
-  const busy = parseIcsBusy(await file.text(), {
-    from: range.start,
-    to: range.end,
-    timeZone: IMPORT_TIME_ZONE,
-  });
+  const busy = busyRangesSchema.parse(
+    parseIcsBusy(await file.text(), {
+      from: range.start,
+      to: range.end,
+      timeZone: IMPORT_TIME_ZONE,
+    }),
+  );
 
   await db.$transaction(async (tx) => {
     // Deleting the previous import deletes its busy times too.
