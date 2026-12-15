@@ -15,8 +15,8 @@ describe("PlanWeekForm", () => {
       status: "planned",
       saved: 2,
       noFreeTime: [
-        { title: "Cover letter", targetDate: "2026-12-12" },
-        { title: "Lab report", targetDate: "2026-12-03" },
+        { goalId: "goal-1", title: "Cover letter", targetDate: "2026-12-12" },
+        { goalId: "goal-2", title: "Lab report", targetDate: "2026-12-03" },
       ],
     });
 
@@ -32,6 +32,26 @@ describe("PlanWeekForm", () => {
       "Lab report: No free time before Dec 3",
     ]);
     expect(action).toHaveBeenCalledOnce();
+  });
+
+  it("lists two goals with the same title and target date separately, keyed by goal ID", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user } = setup({
+      status: "planned",
+      saved: 0,
+      noFreeTime: [
+        { goalId: "goal-1", title: "Essay", targetDate: "2026-12-12" },
+        { goalId: "goal-2", title: "Essay", targetDate: "2026-12-12" },
+      ],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Plan my week" }));
+
+    const list = await screen.findByRole("list", { name: "Goals with no free time" });
+    expect(list.querySelectorAll("li")).toHaveLength(2);
+    // React reports colliding list keys through console.error.
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it("says when one suggestion was saved and shows no list when every goal had free time", async () => {

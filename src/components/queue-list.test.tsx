@@ -117,6 +117,20 @@ describe("QueueList: decided suggestions", () => {
     expect(text(items[2])).toContain("Rejected");
   });
 
+  it("labels proposed and decision times with the time zone", () => {
+    setup({ decided });
+
+    const pendingItems = within(
+      screen.getByRole("list", { name: "Pending suggestions" }),
+    ).getAllByRole("listitem");
+    expect(text(pendingItems[0])).toContain("Tue, Dec 15, 9:00 – 10:00 AM PST");
+    const decidedItems = within(
+      screen.getByRole("list", { name: "Decided suggestions" }),
+    ).getAllByRole("listitem");
+    expect(text(decidedItems[0])).toContain("Mon, Dec 14, 1:30 – 2:30 PM PST");
+    expect(text(decidedItems[0])).toContain("Decided Dec 13, 9:05 AM PST");
+  });
+
   it("decided items have no Approve or Reject buttons", () => {
     setup({ pending: [], decided });
 

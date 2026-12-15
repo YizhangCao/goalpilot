@@ -67,15 +67,24 @@ export async function planWeek(
     if (error instanceof CalendarReconnectError) return { status: "not_connected" };
     throw error;
   }
-  const pending: TimeRange[] = await db.suggestion.findMany({
+  // Pending and approved suggestions both hold their slot, so neither is
+  // suggested again (#71).
+  const queuedRows = await db.suggestion.findMany({
     where: {
       ownerId: owner,
-      status: "pending",
+      status: { in: ["pending", "approved"] },
       end: { gt: window.start },
       start: { lt: window.end },
     },
-    select: { start: true, end: true },
+    select: { goalId: true, start: true, end: true, status: true },
   });
+  const pending: TimeRange[] = queuedRows.map(({ start, end }) => ({ start, end }));
+  // A goal already waiting in the queue isn't planned again: its need comes
+  // from progress alone, so a second run would queue its effort twice (#71).
+  const queuedGoalIds = new Set(
+    queuedRows.filter((row) => row.status === "pending").map((row) => row.goalId),
+  );
+  const goalsToPlan = goals.filter((goal) => !queuedGoalIds.has(goal.id));
 
   let blocks: PlannedBlock[];
   let unplaced: { goalId: string }[];
@@ -86,7 +95,7 @@ export async function planWeek(
       timeZone: PLANNING_TIME_ZONE,
       busy,
       pending,
-      goals: goals.map((goal) => ({
+      goals: goalsToPlan.map((goal) => ({
         id: goal.id,
         targetDate: goal.targetDate,
         progress: goal.progress,
