@@ -245,3 +245,52 @@ describe("GoalList", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 });
+
+describe("GoalList comments (#30)", () => {
+  const comments = {
+    [goals[0].id]: [
+      {
+        id: "c1",
+        body: "Keep going",
+        createdAt: "2026-12-13T09:00:00.000Z",
+        authorName: "Carol Coach",
+      },
+      {
+        id: "c2",
+        body: "<i>Nice</i>\nsecond line",
+        createdAt: "2026-12-14T09:00:00.000Z",
+        authorName: "Erin",
+      },
+    ],
+  };
+
+  it("shows the comments on a goal in the order given, with author and date, as plain text", () => {
+    render(<GoalList goals={goals} comments={comments} />);
+
+    const list = screen.getByRole("list", { name: "Comments on Finish thesis" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "Keep going",
+      "<i>Nice</i>\nsecond line",
+    ]);
+    expect(items[0]).toHaveTextContent("Carol Coach · Dec 13, 2026");
+    expect(items[1]).toHaveTextContent("Erin · Dec 14, 2026");
+    expect(list.querySelector("i")).toBeNull();
+  });
+
+  it("shows no comment list for a goal without comments", () => {
+    render(<GoalList goals={goals} comments={comments} />);
+
+    expect(screen.queryByRole("list", { name: "Comments on <b>Not HTML</b>" })).toBeNull();
+  });
+
+  it("keeps showing a goal's comments while it is being edited", async () => {
+    render(<GoalList goals={goals} comments={comments} />);
+
+    await userEvent
+      .setup()
+      .click(within(item("Finish thesis")).getByRole("button", { name: "Edit Finish thesis" }));
+
+    expect(screen.getByRole("list", { name: "Comments on Finish thesis" })).toBeInTheDocument();
+  });
+});

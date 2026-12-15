@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { CoacheeGoalList } from "@/components/coachee-goal-list";
+import { CoacheeGoalList, type CoachCommentView } from "@/components/coachee-goal-list";
 import { getCurrentOwnerId } from "@/server/auth";
-import { listCoacheeGoals } from "@/server/services/coaching";
+import { listCoacheeComments, listCoacheeGoals } from "@/server/services/coaching";
 
 export const metadata: Metadata = { title: "Coaching · GoalPilot" };
 
@@ -14,10 +14,21 @@ async function Goals({ params }: Pick<PageProps<"/coach/[userId]">, "params">) {
   // params alone doesn't opt into request time).
   await connection();
   const { userId } = await params;
-  // Null unless this coach has an active link to the user: a user who never
-  // invited them looks the same as one who doesn't exist.
-  const goals = await listCoacheeGoals(await getCurrentOwnerId(), userId);
+  const coachId = await getCurrentOwnerId();
+  // Both are null unless this coach has an active link to the user: a user who
+  // never invited them looks the same as one who doesn't exist.
+  const [goals, comments] = await Promise.all([
+    listCoacheeGoals(coachId, userId),
+    listCoacheeComments(coachId, userId),
+  ]);
   if (!goals) notFound();
+
+  // The coach's own comments by goal ID, oldest first (#30).
+  const byGoal: Record<string, CoachCommentView[]> = {};
+  for (const { goalId, createdAt, ...comment } of comments ?? []) {
+    (byGoal[goalId] ??= []).push({ ...comment, createdAt: createdAt.toISOString() });
+  }
+
   return (
     <CoacheeGoalList
       goals={goals.map((goal) => ({
@@ -27,6 +38,7 @@ async function Goals({ params }: Pick<PageProps<"/coach/[userId]">, "params">) {
         progress: goal.progress,
         status: goal.status,
       }))}
+      comments={byGoal}
     />
   );
 }
@@ -40,7 +52,10 @@ export default function CoacheePage({ params }: PageProps<"/coach/[userId]">) {
           People you coach
         </Link>
       </div>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">Read only.</p>
+      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+        You can comment on these goals, but not change them. Only you and this person see your
+        comments.
+      </p>
       <section className="mt-6">
         <Suspense fallback={<p className="text-sm text-zinc-500">Loading goals…</p>}>
           <Goals params={params} />
