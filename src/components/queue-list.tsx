@@ -36,6 +36,7 @@ function formatRange(item: QueueItemView, timeZone: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
   });
   return format.formatRange(new Date(item.start), new Date(item.end));
 }
@@ -55,6 +56,7 @@ function formatDecidedAt(iso: string, timeZone: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
   }).format(new Date(iso));
 }
 
