@@ -126,7 +126,7 @@ Written on Dec 15, from the Sprint 3 milestone, its `points: N` labels, the stan
 - **Production sign-in needed two dashboard fixes.** Vercel Authentication kept the production URL behind Vercel's own login, and Google rejected the sign-in with `redirect_uri_mismatch` until the production callback URL was added and saved on the OAuth client. Neither was visible to an agent; both took a person checking the dashboards.
 - **Scope came back in.** #28, #29 and #30 were cut on Dec 12 and moved back on Dec 13. That made the last two days a queue of review rounds and merge conflicts (#67, #70) on top of the deliverables.
 - **Merge order slipped once.** #62 merged before #57, so #26 closed while its screenshot was still only on #57's branch. No harm in the end (#57 merged the same day), but the plan said the opposite order.
-- **Deliverables were left to the last day.** The blog, video and reflections were drafted on Dec 14 and finished on Dec 15, the due date.
+- **Deliverables were left to the last day.** The blog, video and reflections were drafted on Dec 14 and are being finished on Dec 15, the due date.
 
 ### What we'd change next time
 
