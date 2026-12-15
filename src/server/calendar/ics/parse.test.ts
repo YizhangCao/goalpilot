@@ -1,6 +1,7 @@
+import ical from "node-ical";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IcsImportError, type IcsErrorCode } from "./errors";
-import { MAX_ICS_INTERVALS, parseIcsBusy } from "./parse";
+import { MAX_ICS_EVENTS, MAX_ICS_INTERVALS, parseIcsBusy } from "./parse";
 import { MAX_ICS_BYTES } from "./upload";
 
 // The window an import covers: from the upload time, 31 days ahead.
@@ -268,6 +269,45 @@ describe("parseIcsBusy: rejected files (#28)", () => {
     expect(rejectionCode(calendar(...events))).toBe("too_many_events");
   });
 
+  it("rejects more events than one import may expand, counting moved instances, before expanding any", () => {
+    const expand = vi.spyOn(ical, "expandRecurringEvent");
+    // Past events: none is in the window, so only the count can reject them.
+    const past = (count: number) =>
+      Array.from({ length: count }, () =>
+        vevent("DTSTART:20250101T090000Z", "DTEND:20250101T100000Z"),
+      );
+    // A series and one moved instance of it: two events with one UID.
+    const series = [
+      [
+        "BEGIN:VEVENT",
+        "UID:series@test",
+        "DTSTAMP:20261201T000000Z",
+        "DTSTART:20250106T090000Z",
+        "DTEND:20250106T100000Z",
+        "RRULE:FREQ=WEEKLY;COUNT=3",
+        "END:VEVENT",
+      ],
+      [
+        "BEGIN:VEVENT",
+        "UID:series@test",
+        "DTSTAMP:20261201T000000Z",
+        "RECURRENCE-ID:20250113T090000Z",
+        "DTSTART:20250113T110000Z",
+        "DTEND:20250113T120000Z",
+        "END:VEVENT",
+      ],
+    ];
+    expect(MAX_ICS_EVENTS).toBe(5000);
+
+    expect(parseIcsBusy(calendar(...past(MAX_ICS_EVENTS)), WINDOW)).toEqual([]);
+    expect(parseIcsBusy(calendar(...past(MAX_ICS_EVENTS - 2), ...series), WINDOW)).toEqual([]);
+
+    expand.mockClear();
+    expect(rejectionCode(calendar(...past(MAX_ICS_EVENTS + 1)))).toBe("too_many_events");
+    expect(rejectionCode(calendar(...past(MAX_ICS_EVENTS - 1), ...series))).toBe("too_many_events");
+    expect(expand).not.toHaveBeenCalled();
+  });
+
   it("gives a fixed message that repeats nothing from the file", () => {
     try {
       parseIcsBusy(
@@ -464,5 +504,34 @@ describe("parseIcsBusy: recurring events (#28)", () => {
     const started = performance.now();
     expect(rejectionCode(calendar(...events))).toBe("too_many_events");
     expect(performance.now() - started).toBeLessThan(5000);
+  });
+
+  describe("rules that match nothing in the window, so no busy range is kept", () => {
+    // About 140 bytes each: almost 1 MB holds about 7,000.
+    const nothingInWindow = (count: number) =>
+      Array.from({ length: count }, () =>
+        vevent("DTSTART:20261215T090000Z", "DTEND:20261215T090100Z", "RRULE:FREQ=HOURLY;BYMONTH=6"),
+      );
+
+    it("rejects almost 1 MB of them within seconds", () => {
+      const events: string[][] = [];
+      let size = 0;
+      while (size < MAX_ICS_BYTES - 1000) {
+        const [lines] = nothingInWindow(1);
+        size += lines.join("\r\n").length + 2;
+        events.push(lines);
+      }
+      expect(events.length).toBeGreaterThan(MAX_ICS_EVENTS);
+
+      const started = performance.now();
+      expect(rejectionCode(calendar(...events))).toBe("too_many_events");
+      expect(performance.now() - started).toBeLessThan(5000);
+    });
+
+    it("imports the most events allowed within seconds, with no busy time", () => {
+      const started = performance.now();
+      expect(parseIcsBusy(calendar(...nothingInWindow(MAX_ICS_EVENTS)), WINDOW)).toEqual([]);
+      expect(performance.now() - started).toBeLessThan(5000);
+    });
   });
 });
