@@ -67,7 +67,7 @@ Buffer for review fixes and merges, a rubric audit against the P3 requirements, 
 
 Scope cut: #28 ICS file import, #29 coach access and #30 coach comments move out of the sprint to `later`, joining #33 Google Calendar.
 
-Update: #29 and #30 moved back into the sprint on Dec 13 (PRs #63 and #67), and #28 is in review as PR #70. #33 Google Calendar stays in `later`.
+Update: #29 and #30 moved back into the sprint on Dec 13 (PRs #63 and #67), and #28 is in review as PR #70 (all three merged by Dec 15). #33 Google Calendar stays in `later`.
 
 ## GitHub changes (approved Dec 12)
 
@@ -95,25 +95,26 @@ One short entry per working day: done since the last entry, next, blockers. Entr
 
 ## Retrospective (Dec 15)
 
-Written on Dec 15, from the Sprint 3 milestone, its `points: N` labels, the standups above and the PR history. Work still open at the time of writing is marked pending.
+Written on Dec 15, from the Sprint 3 milestone, its `points: N` labels, the standups above and the PR history. Updated the same day after #67 and #70 merged.
 
-**Sprint goal: met.** The nine Sprint 2 PRs are merged, and the core V1 flow (#23, #24, #25) is on `main` and in production: sign in with Google, choose the demo calendar, create a goal, plan the week, approve or reject in the queue, and see every read, suggestion and decision in the audit log. The README links the production URL (#26, #42, both closed).
+**Sprint goal: met.** The nine Sprint 2 PRs are merged, and the core V1 flow (#23, #24, #25) is on `main` and in production: sign in with Google, choose the demo calendar, create a goal, plan the week, approve or reject in the queue, and see every read, suggestion and decision in the audit log. The README links the production URL (#26, #42, both closed). Coach access with comments (#29, #30) and the `.ics` calendar source (#28) are on `main` too.
 
 ### Planned vs done
 
-| Who            | Planned | Merged or closed                         | Pending at writing time                                                                                                | Not started  |
-| -------------- | ------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Yizhang        | 17      | 17 (#23, #24, #25, #26, #42)             | 0                                                                                                                      | 0            |
-| Yikang         | 1       | 1 (#13, PR #65)                          | 0                                                                                                                      | 0            |
-| Yizhang, added | —       | 3 (#71 via PR #73, 2; #27 via PR #57, 1) | 0                                                                                                                      | 0            |
-| Yikang, added  | —       | 5 (#29 via PR #63)                       | 8: #30 (3, PR #67, approved, conflict with `main` being fixed) and #28 (5, PR #70, approved, sync with `main` pending) | 0            |
-| Stretch        | —       | 0                                        | 0                                                                                                                      | 4 (#43, #12) |
+| Who            | Planned | Merged or closed                                             | Pending | Not started  |
+| -------------- | ------- | ------------------------------------------------------------ | ------- | ------------ |
+| Yizhang        | 17      | 17 (#23, #24, #25, #26, #42)                                 | 0       | 0            |
+| Yikang         | 1       | 1 (#13, PR #65)                                              | 0       | 0            |
+| Yizhang, added | —       | 3 (#71 via PR #73, 2; #27 via PR #57, 1)                     | 0       | 0            |
+| Yikang, added  | —       | 13 (#29 via PR #63, 5; #30 via PR #67, 3; #28 via PR #70, 5) | 0       | 0            |
+| Stretch        | —       | 0                                                            | 0       | 4 (#43, #12) |
 
-- **Closed:** all 18 planned points, plus 8 added during the sprint (Yizhang 3, Yikang 5). Another 8 of Yikang's points are approved and waiting on his conflict fixes.
+- **Closed:** all 18 planned points, plus 16 added during the sprint (Yizhang 3, Yikang 13).
 - **Added mid-sprint:** #29 and #30 moved back in on Dec 13, and #28 was built in the same days (not in the milestone). #71 came out of Yikang's reviews of #68 and #69. #27 was carried from Sprint 2 and closed when PR #57 merged.
 - **Partner reviews (Yikang), with `/review-pr`:** the Sprint 2 PRs #52, #53, #54, #58, #59, #60 and #61; then #64, #68, #69, #73, #62 and #57. His reviews of #68 and #69 found the duplicate-blocks bug (#71).
 - **Partner reviews (Yizhang), with `/review-pr`:** #65, #63 (two rounds), #67 and #70 (two rounds).
-- **Pending:** #67 and #70 are approved but conflict with `main` after #63 merged (a test file and a README line); Yikang is resolving them. PR #74 (blog draft, video script, reflections), the video recording, publishing the blog on dev.to and the Showcase form are also still open.
+- **Merged last:** #67 and #70 conflicted with `main` after #63 merged (a test file and a README line). Yikang merged `main` into both, and they merged on Dec 15 with CI green and a successful production deploy.
+- **Still open:** PR #74 (blog draft, video script, reflections), the video recording, publishing the blog on dev.to and the Showcase form.
 
 ### What went well
 
