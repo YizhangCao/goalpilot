@@ -101,15 +101,18 @@ Written on Dec 15, from the Sprint 3 milestone, its `points: N` labels, the stan
 
 ### Planned vs done
 
-| Who     | Planned | Merged or closed                   | Pending at writing time                         | Not started  |
-| ------- | ------- | ---------------------------------- | ----------------------------------------------- | ------------ |
-| Yizhang | 17      | 17 (#23, #24, #25, #26, #42)       | 0                                               | 0            |
-| Yikang  | 1       | 1 (#13, PR #65)                    | 0                                               | 0            |
-| Added   | —       | 7 (#29 via PR #63, #71 via PR #73) | #30 (3, PR #67) and #28 (PR #70), both approved | 0            |
-| Stretch | —       | 0                                  | 0                                               | 4 (#43, #12) |
+| Who            | Planned | Merged or closed                         | Pending at writing time                                                                                                | Not started  |
+| -------------- | ------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Yizhang        | 17      | 17 (#23, #24, #25, #26, #42)             | 0                                                                                                                      | 0            |
+| Yikang         | 1       | 1 (#13, PR #65)                          | 0                                                                                                                      | 0            |
+| Yizhang, added | —       | 3 (#71 via PR #73, 2; #27 via PR #57, 1) | 0                                                                                                                      | 0            |
+| Yikang, added  | —       | 5 (#29 via PR #63)                       | 8: #30 (3, PR #67, approved, conflict with `main` being fixed) and #28 (5, PR #70, approved, sync with `main` pending) | 0            |
+| Stretch        | —       | 0                                        | 0                                                                                                                      | 4 (#43, #12) |
 
-- **Closed:** all 18 planned points, plus 7 added during the sprint. #27 (worktrees write-up) closed with PR #57.
-- **Added mid-sprint:** #29 and #30 moved back in on Dec 13, and #28 was built in the same days (not in the milestone). #71 came out of Yikang's reviews of #68 and #69.
+- **Closed:** all 18 planned points, plus 8 added during the sprint (Yizhang 3, Yikang 5). Another 8 of Yikang's points are approved and waiting on his conflict fixes.
+- **Added mid-sprint:** #29 and #30 moved back in on Dec 13, and #28 was built in the same days (not in the milestone). #71 came out of Yikang's reviews of #68 and #69. #27 was carried from Sprint 2 and closed when PR #57 merged.
+- **Partner reviews (Yikang), with `/review-pr`:** the Sprint 2 PRs #52, #53, #54, #58, #59, #60 and #61; then #64, #68, #69, #73, #62 and #57. His reviews of #68 and #69 found the duplicate-blocks bug (#71).
+- **Partner reviews (Yizhang), with `/review-pr`:** #65, #63 (two rounds), #67 and #70 (two rounds).
 - **Pending:** #67 and #70 are approved but conflict with `main` after #63 merged (a test file and a README line); Yikang is resolving them. PR #74 (blog draft, video script, reflections), the video recording, publishing the blog on dev.to and the Showcase form are also still open.
 
 ### What went well
