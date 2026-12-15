@@ -131,10 +131,10 @@ The merges on Dec 12 (Pacific time), in order:
 
 On Dec 14, after #53 and #54 had merged, the stale worktrees were removed with `git worktree remove` (it refuses a folder with uncommitted changes) and `git worktree prune`:
 
-| Worktree               | State before removal                                                       | Removed                                         |
-| ---------------------- | -------------------------------------------------------------------------- | ----------------------------------------------- |
-| `D:/code/goalpilot-15` | Clean, detached at `2059247` (in `main`)                                   | Yes                                             |
-| `D:/code/goalpilot-22` | Clean, `feature/22-audit-log-append-only-auditevent` at `df8ec6d` (merged) | Yes                                             |
-| `D:/code/goalpilot-32` | Clean, `feature/32-google-sign-in-with-authjs` at `0598288` (merged)       | Unregistered; folder left (a file still in use) |
+| Worktree               | State before removal                                                       | Removed                                    |
+| ---------------------- | -------------------------------------------------------------------------- | ------------------------------------------ |
+| `D:/code/goalpilot-15` | Clean, detached at `2059247` (in `main`)                                   | Yes                                        |
+| `D:/code/goalpilot-22` | Clean, `feature/22-audit-log-append-only-auditevent` at `df8ec6d` (merged) | Yes                                        |
+| `D:/code/goalpilot-32` | Clean, `feature/32-google-sign-in-with-authjs` at `0598288` (merged)       | Removed (folder deleted by hand on Dec 15) |
 
-The branches stay in the repository. Removing a worktree deletes only its folder. Git unregistered `goalpilot-32` but couldn't delete its folder, which still held ignored files (`node_modules/`, `.next/`) that another program had open. It no longer appears in `git worktree list`, and the folder can be deleted by hand once that program is closed.
+The branches stay in the repository. Removing a worktree deletes only its folder. Git unregistered `goalpilot-32` but couldn't delete its folder, which still held ignored files (`node_modules/`, `.next/`) that another program had open. Once that program was closed, Yizhang deleted the folder by hand on Dec 15.

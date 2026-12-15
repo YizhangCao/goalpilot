@@ -67,6 +67,8 @@ Buffer for review fixes and merges, a rubric audit against the P3 requirements, 
 
 Scope cut: #28 ICS file import, #29 coach access and #30 coach comments move out of the sprint to `later`, joining #33 Google Calendar.
 
+Update: #29 and #30 moved back into the sprint on Dec 13 (PRs #63 and #67), and #28 is in review as PR #70. #33 Google Calendar stays in `later`.
+
 ## GitHub changes (approved Dec 12)
 
 The Sprint 2 milestone stays open.
